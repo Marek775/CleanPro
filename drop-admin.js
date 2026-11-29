@@ -12,11 +12,10 @@ async function request(path,method='GET',body,access=token){
  return r.status===204?null:r.json()
 }
 const pageSize = 50;
-const orderColumns = 'id,store_id,created_at,total_grosz,currency,payment_status,fulfillment_status,' +
+const orderColumns = 'id,source_order_number,store_id,created_at,total_grosz,currency,payment_status,fulfillment_status,' +
  'checkout_delivery,checkout_payment_method,shipping_grosz,fee_grosz,discount_grosz,shipping_source,' +
  'shipping_revision,shipping_carrier,tracking_number,supplier_reference,stripe_test_started_at';
 const orderPath = '/rest/v1/orders?';
-const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const money = n => (Number(n)/100).toLocaleString('pl-PL',{style:'currency',currency:'PLN'});
 const labels = {pending:'Oczekująca',paid:'Opłacone',failed:'Nieudana',refunded:'Zwrot',new:'Nowe',
  processing:'W realizacji',shipped:'Wysłane',delivered:'Dostarczone',cancelled:'Anulowane'};
@@ -73,8 +72,7 @@ async function load() {
   render([],false,'Wpisz numer zamówienia.');
   return;
  }
- if (uuid.test(search)) query.set('id','eq.'+search);
- else if (search) {
+ if (search) {
   path = '/rest/v1/rpc/drop_search_orders?';
   query.set('p_search',search);
  }
@@ -111,7 +109,7 @@ function render(rows,hasMore,feedback) {
  $('rows').replaceChildren();
  for (const order of rows) {
   const row = document.createElement('tr');
-  for (const value of [order.id,storeName(order.store_id),new Date(order.created_at).toLocaleString('pl-PL'),
+  for (const value of [order.source_order_number || order.id,storeName(order.store_id),new Date(order.created_at).toLocaleString('pl-PL'),
    money(order.total_grosz),labels[order.payment_status],labels[order.fulfillment_status]]) {
    const cell = document.createElement('td');
    cell.textContent = value;
@@ -302,7 +300,9 @@ async function details(order, feedback = '') {
  const g = generation, detailId = ++detailGeneration, dialog = $('details');
  const visible = () => g === generation && detailId === detailGeneration && token && dialog.open;
  const statusForm = $('fulfillmentForm'), select = $('nextStatus'), save = $('saveStatus');
- const summary = [labels[order.fulfillment_status], labels[order.payment_status]];
+ const summary = [storeName(order.store_id),labels[order.fulfillment_status],labels[order.payment_status]];
+ if (order.source_order_number) summary.push('Numer źródłowy '+order.source_order_number);
+ if (order.checkout_delivery && !order.checkout_payment_method) summary.push(deliveryLabels[order.checkout_delivery]);
  if (order.checkout_payment_method) {
   summary.push(deliveryLabels[order.checkout_delivery], paymentLabels[order.checkout_payment_method],
    'Dostawa ' + money(order.shipping_grosz), 'Opłata ' + money(order.fee_grosz),

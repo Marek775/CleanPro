@@ -74,3 +74,18 @@ odświeża kolejkę. Przycisk „Odśwież kolejkę” pobiera zmiany od innych 
 
 Test kategorii, stronicowania, filtrów i uprawnień znajduje się w
 `supabase/tests/drop_work_queue.sql`.
+
+### GardenPro w Drop Admin
+
+GardenPro korzysta z osobnego repozytorium i chronionego podglądu Vercel
+gałęzi `staging/drop-admin-integration`. Testowy checkout zawsze przypisuje
+zamówienie do GardenPro, sprawdza cenę w katalogu i używa fikcyjnego odbiorcy.
+Źródłowy UUID zamówienia jest unikatowy w obrębie sklepu. Wyszukiwanie w panelu
+obsługuje ten numer i wewnętrzny UUID. Starsze zamówienia bez numeru źródłowego
+wyświetlają dotychczasowy identyfikator.
+
+Podgląd używa zmiennych `GARDENPRO_TEST_CHECKOUT_KEY`,
+`GARDENPRO_TEST_SUPABASE_URL` i `GARDENPRO_TEST_SUPABASE_PUBLISHABLE_KEY`.
+W bazie zostaje skrót sekretu przypisanego do GardenPro. Opłaty i dostawa
+pozostają symulacjami. Scenariusz testowy znajduje się w
+`supabase/tests/multistore_checkout.sql`.
