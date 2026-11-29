@@ -12,7 +12,16 @@ details summary{cursor:pointer;font-weight:700}
 .queue-pagination{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .mail-body{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 .store-setting{white-space:pre-wrap;overflow-wrap:anywhere}
-</style></head><body><header>DROP<span> ADMIN</span></header><main><p id="message" role="status" aria-live="polite">Sprawdzanie konfiguracji…</p><section id="login" hidden><h1>Logowanie administratora</h1><form id="form"><label>E-mail<input id="email" type="email" autocomplete="username" required></label><label>Hasło<input id="password" type="password" autocomplete="current-password" required></label><button id="submit">Zaloguj</button></form></section><section id="panel" hidden><h1>Centrum sprzedaży</h1><p>Środowisko testowe · KPI dotyczą bieżącej strony zamówień</p><div id="workQueue" aria-labelledby="queueHeading">
+.login-password{display:flex;align-items:stretch;gap:8px;margin:0 0 14px}
+.login-password input{min-width:0}
+.login-password button{flex-shrink:0}
+#loginFailure{color:#8c2626}
+</style></head><body><header>DROP<span> ADMIN</span></header><main><p id="message" role="status" aria-live="polite">Sprawdzanie konfiguracji…</p><section id="login" hidden><h1>Logowanie administratora</h1><p id="loginFailure" role="alert" hidden></p>
+<form id="form"><label>E-mail<input id="email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label for="password">Hasło</label><div class="login-password">
+<input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+<button id="togglePassword" type="button" aria-controls="password" aria-label="Pokaż hasło" aria-pressed="false">Pokaż</button>
+</div><button id="submit">Zaloguj</button></form></section><section id="panel" hidden><h1>Centrum sprzedaży</h1><p>Środowisko testowe · KPI dotyczą bieżącej strony zamówień</p><div id="workQueue" aria-labelledby="queueHeading">
 <h2 id="queueHeading">Do obsłużenia</h2>
 <div class="filters">
 <label>Sklep w kolejce<select id="queueStore"><option value="">Wszystkie</option></select></label>

@@ -8,7 +8,15 @@ async function request(path,method='GET',body,access=token){
  const headers={apikey:cfg.publishableKey,'Content-Type':'application/json'};
  if(access)headers.Authorization='Bearer '+access;
  const r=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',redirect:'error'});
- if(!r.ok){const e=new Error('Request failed');e.status=r.status;throw e}
+ if (!r.ok) {
+  const error = new Error('Request failed');
+  error.status = r.status;
+  if (path.startsWith('/auth/v1/token?')) {
+   const data = await r.json().catch(() => null);
+   error.code = data?.error_code;
+  }
+  throw error;
+ }
  return r.status===204?null:r.json()
 }
 const pageSize = 50;
@@ -51,6 +59,8 @@ function clear() {
  $('panel').hidden = true;
  $('login').hidden = false;
  $('password').value = '';
+ setPasswordVisible(false);
+ loginFailure('');
 }
 
 async function loadStores() {
@@ -566,25 +576,68 @@ $('details').addEventListener('close', () => {
  $('orderOperations').replaceChildren();
 });
 $('closeDetails')?.addEventListener('click',()=>$('details').close());
-$('login').hidden=false;msg('Zaloguj się na konto administratora.');
-$('form').addEventListener('submit',async e=>{
- e.preventDefault();
+function loginFailure(text) {
+ const alert = $('loginFailure');
+ alert.textContent = text;
+ alert.hidden = !text;
+}
+
+function setPasswordVisible(visible) {
+ $('password').type = visible ? 'text' : 'password';
+ const toggle = $('togglePassword');
+ toggle.textContent = visible ? 'Ukryj' : 'Pokaż';
+ toggle.setAttribute('aria-label',visible ? 'Ukryj hasło' : 'Pokaż hasło');
+ toggle.setAttribute('aria-pressed',String(visible));
+}
+
+$('togglePassword').onclick = () => setPasswordVisible($('password').type === 'password');
+$('login').hidden = false;
+msg('Zaloguj się na konto administratora.');
+$('form').addEventListener('submit',async event => {
+ event.preventDefault();
  const submit = $('submit');
  if (submit.disabled) return;
+ const credentials = {email:$('email').value.trim(),password:$('password').value};
  submit.disabled = true;
- const g = ++generation;
- try{
- const auth=await request('/auth/v1/token?grant_type=password','POST',{email:$('email').value,password:$('password').value},null);
- $('password').value='';
- if(g!==generation)return;
- if(!auth.access_token)throw Error();
- token=auth.access_token;
- const allowed=await request('/rest/v1/rpc/drop_is_admin','POST',{});
- if(g!==generation)return;
- if(allowed!==true){clear();msg('Konto nie ma uprawnień administratora.');return}
- await Promise.all([loadStores(),load()]);if(g!==generation)return;
- $('login').hidden=true;$('panel').hidden=false;msg('Zalogowano. Sesja nie jest zapisywana w przeglądarce.');
- }catch{if(g===generation){clear();msg('Logowanie lub odczyt danych nie powiódł się.')}}finally{$('password').value='';submit.disabled=false}
+ loginFailure('');
+ setPasswordVisible(false);
+ const session = ++generation;
+ let stage = 'credentials';
+ try {
+  const auth = await request('/auth/v1/token?grant_type=password','POST',credentials,null);
+  if (session !== generation) return;
+  if (!auth.access_token) throw new Error('Missing access token');
+  token = auth.access_token;
+  stage = 'panel';
+  const allowed = await request('/rest/v1/rpc/drop_is_admin','POST',{});
+  if (session !== generation) return;
+  if (allowed !== true) {
+   clear();
+   loginFailure('Konto nie ma uprawnień administratora.');
+   return;
+  }
+  await Promise.all([loadStores(),load()]);
+  if (session !== generation) return;
+  $('login').hidden = true;
+  $('panel').hidden = false;
+  msg('Zalogowano. Sesja nie jest zapisywana w przeglądarce.');
+ } catch (error) {
+  if (session !== generation) return;
+  clear();
+  if (stage === 'credentials' && error.code === 'invalid_credentials') {
+   loginFailure('Nieprawidłowy e-mail lub hasło. Wpisz dane do Drop Admin i sprawdź hasło przyciskiem „Pokaż”.');
+  } else if (stage === 'credentials' && error.status === 429) {
+   loginFailure('Za dużo prób logowania. Odczekaj chwilę i spróbuj ponownie.');
+  } else if (stage === 'panel') {
+   loginFailure('Hasło zostało przyjęte, ale nie udało się otworzyć panelu. Spróbuj ponownie.');
+  } else {
+   loginFailure('Nie udało się połączyć z usługą logowania. Sprawdź połączenie i spróbuj ponownie.');
+  }
+ } finally {
+  $('password').value = '';
+  setPasswordVisible(false);
+  submit.disabled = false;
+ }
 });
 $('refresh').onclick = () => {
  refreshList();
