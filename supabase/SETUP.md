@@ -89,3 +89,14 @@ Podgląd używa zmiennych `GARDENPRO_TEST_CHECKOUT_KEY`,
 W bazie zostaje skrót sekretu przypisanego do GardenPro. Opłaty i dostawa
 pozostają symulacjami. Scenariusz testowy znajduje się w
 `supabase/tests/multistore_checkout.sql`.
+
+### Gotowość do wysyłki
+
+Status „Wysłane” wymaga potwierdzonej wpłaty, kompletnych danych odbiorcy,
+sposobu realizacji, przewoźnika i numeru śledzenia. Przy wysyłce przez dostawcę
+wymagany jest też jego numer zlecenia. Sprawdzenie na serwerze obowiązuje
+niezależnie od interfejsu. „Gotowe do wysyłki” obejmuje kompletne zamówienia
+w realizacji, a zablokowane wpisy pokazują powód. Płatności w scenariuszach
+SQL są symulowane, bez operatora płatności.
+
+Scenariusz znajduje się w `supabase/tests/shipping_readiness.sql`.

@@ -103,6 +103,10 @@ end
 $$;
 reset role;
 
+-- Simulate the settlement separately from the checkout, which creates a pending payment.
+update public.orders set payment_status='paid' where id=current_setting('cleanpro.test_order')::uuid;
+insert into drop_private.delivery_details(order_id,recipient)
+values(current_setting('cleanpro.test_order')::uuid,'{"name":"Test","email":"test@example.invalid","phone":"000000000","street":"Testowa 1","postalCode":"00-001","city":"Miasto Testowe"}');
 select set_config('request.jwt.claim.sub',current_setting('cleanpro.test_admin'),true);
 set local role authenticated;
 do $$
@@ -126,7 +130,7 @@ begin
   where actor_id=auth.uid() and changed_at is not null
    and (old_status,new_status) in (('new','processing'),('processing','shipped'),('shipped','delivered'))) <> 3
   or (select count(*) from public.drop_get_fulfillment_history(target)) <> 3
-  or not exists(select 1 from public.orders where id=target and fulfillment_status='delivered' and payment_status='pending') then
+  or not exists(select 1 from public.orders where id=target and fulfillment_status='delivered' and payment_status='paid') then
   raise exception 'Incorrect audit history or payment status changed';
  end if;
 end

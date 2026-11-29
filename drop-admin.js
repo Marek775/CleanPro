@@ -28,7 +28,7 @@ function sessionExpired(error) {
  return true;
 }
 
-const queue = window.createDropAdminQueue({ request, storeName, openOrder, sessionExpired });
+const queue = window.createDropAdminQueue({ request, storeName, openOrder, sessionExpired, shippingBlockerText });
 const operations = window.createDropAdminOperations({
  request, money, labels, sessionExpired, onCaseChanged: queue.refresh
 });
@@ -148,9 +148,26 @@ const paymentLabels = { blik: 'BLIK', transfer: 'Szybki przelew', card: 'Karta',
 const shippingLabels = { supplier: 'Dostawca w moim imieniu', self: 'Wysyłam samodzielnie' };
 let detailGeneration = 0;
 
-function readyToShip(order) {
- return (order.shipping_source && order.shipping_carrier &&
-  order.tracking_number && (order.shipping_source !== 'supplier' || order.supplier_reference));
+const shippingBlockerLabels = {
+ payment_pending: 'oczekuje na wpłatę', payment_failed: 'płatność nieudana',
+ payment_refunded: 'płatność zwrócona', recipient: 'brak kompletnych danych odbiorcy',
+ source: 'brak sposobu realizacji', carrier: 'brak przewoźnika',
+ tracking: 'brak numeru śledzenia', supplier: 'brak numeru zlecenia dostawcy'
+};
+function shippingBlockerText(blockers) {
+ return 'Blokady wysyłki: ' + blockers.map(code => shippingBlockerLabels[code]).join(', ') + '.';
+}
+
+function showReadiness(order, blockers) {
+ const status = $('dispatchReadiness');
+ if (!['new','processing'].includes(order.fulfillment_status)) return;
+ status.hidden = false;
+ if (!Array.isArray(blockers)) {
+  status.textContent = 'Nie udało się ustalić gotowości do wysyłki.';
+  return;
+ }
+ status.textContent = blockers.length ? shippingBlockerText(blockers) :
+  order.fulfillment_status === 'processing' ? 'Gotowe do wysyłki.' : 'Dane kompletne. Rozpocznij realizację.';
 }
 
 function shippingDescription(order) {
@@ -165,9 +182,6 @@ function showShipping(order, history, visible, reload, setBusy) {
  $('shippingDetails').hidden = false;
 
  $('shippingSummary').textContent = shippingDescription(order) || 'Nie wybrano sposobu realizacji.';
- if (order.fulfillment_status === 'processing' && !readyToShip(order)) {
-  $('shippingSummary').textContent += ' Przed oznaczeniem jako wysłane zapisz przewoźnika i numer śledzenia. Przy wysyłce przez dostawcę podaj także jego numer zlecenia.';
- }
  $('shippingHistory').replaceChildren();
  for (const entry of history) {
   const li = document.createElement('li');
@@ -222,7 +236,7 @@ function showShipping(order, history, visible, reload, setBusy) {
 }
 
 
-function nextStatuses(order) {
+function nextStatuses(order, blockers) {
  const testPending = order.store_id === 'cleanpro' && Boolean(order.checkout_payment_method) &&
   order.payment_status === 'pending';
  const canProcess = order.payment_status === 'paid' || (testPending && !order.stripe_test_started_at);
@@ -232,7 +246,7 @@ function nextStatuses(order) {
     ...((['failed', 'refunded'].includes(order.payment_status) ||
      (order.payment_status === 'pending' && !order.stripe_test_started_at)) ? ['cancelled'] : [])];
   case 'processing':
-   return [...(canProcess && readyToShip(order) ? ['shipped'] : []),
+   return [...(Array.isArray(blockers) && blockers.length === 0 ? ['shipped'] : []),
     ...(testPending || order.payment_status === 'refunded' ? ['cancelled'] : [])];
   case 'shipped':
    return ['delivered'];
@@ -316,6 +330,8 @@ async function details(order, feedback = '') {
  statusForm.hidden = true;
  $('orderOperations').replaceChildren();
  $('shippingDetails').hidden = true;
+ $('dispatchReadiness').hidden = true;
+ $('dispatchReadiness').textContent = '';
  clearRecipient();
  const setBusy = busy => { save.disabled = $('saveShipping').disabled = busy; };
  const reload = async message => {
@@ -327,13 +343,15 @@ async function details(order, feedback = '') {
  };
  if (!dialog.open) dialog.showModal();
 
+ let blockers;
  try {
-  const [items, history, shippingHistory, recipient, operational] = await Promise.all([
+  const [items, history, shippingHistory, recipient, operational, readiness] = await Promise.all([
    request('/rest/v1/order_items?select=name,sku,quantity,unit_grosz&order_id=eq.' + encodeURIComponent(order.id)),
    request('/rest/v1/rpc/drop_get_fulfillment_history', 'POST', { p_order_id: order.id }),
    request('/rest/v1/rpc/drop_get_shipping_history', 'POST', { p_order_id: order.id }),
    request('/rest/v1/rpc/drop_get_delivery_details', 'POST', { p_order_id: order.id }),
-   request('/rest/v1/rpc/drop_order_operations', 'POST', { p_order_id: order.id })
+   request('/rest/v1/rpc/drop_order_operations', 'POST', { p_order_id: order.id }),
+   request('/rest/v1/rpc/drop_shipping_readiness', 'POST', { p_order_id: order.id })
   ]);
   if (!visible()) return;
   $('detailItems').replaceChildren();
@@ -355,6 +373,8 @@ async function details(order, feedback = '') {
    line.textContent = 'Brak zmian statusu.';
    $('detailHistory').append(line);
   }
+  blockers = readiness;
+  showReadiness(order, blockers);
   showShipping(order, shippingHistory, visible, reload, setBusy);
   showRecipient(order, recipient, items, visible);
   operations.showOrder(order,operational,visible);
@@ -371,7 +391,7 @@ async function details(order, feedback = '') {
   return;
  }
 
- const statuses = nextStatuses(order);
+ const statuses = nextStatuses(order, blockers);
  select.replaceChildren(new Option('Wybierz status', ''));
  for (const status of statuses) select.add(new Option(labels[status], status));
  select.disabled = false;
@@ -393,6 +413,15 @@ async function details(order, feedback = '') {
    operations.refresh(order.store_id);
   } catch (error) {
    if (!visible() || sessionExpired(error)) return;
+   if (error.status === 409 && !saved) {
+    queue.refresh();
+    try {
+     await reload('Zamówienie zmieniło się. Sprawdź aktualną gotowość do wysyłki.');
+     return;
+    } catch (reloadError) {
+     if (!visible() || sessionExpired(reloadError)) return;
+    }
+   }
    $('detailMessage').textContent = saved ? 'Zapisano status. Odśwież listę, aby zobaczyć zmianę.' :
     'Statusu nie zapisano. Odśwież dane zamówienia.';
    statusForm.hidden = true;

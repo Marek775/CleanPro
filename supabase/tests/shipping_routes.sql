@@ -10,6 +10,11 @@ select set_config('cleanpro.self_id',public.drop_create_cleanpro_test_order(gen_
 select set_config('cleanpro.supplier_id',public.drop_create_cleanpro_test_order(gen_random_uuid(),
  '[{"sku":"basic","quantity":1}]','courier','blik',null,21399)->>'orderId',true);
 reset role;
+update public.orders set payment_status='paid'
+where id in (current_setting('cleanpro.self_id')::uuid,current_setting('cleanpro.supplier_id')::uuid);
+insert into drop_private.delivery_details (order_id,recipient) values
+ (current_setting('cleanpro.self_id')::uuid,'{"name":"Test","email":"test@example.invalid","phone":"000000000","lockerCode":"TEST01"}'),
+ (current_setting('cleanpro.supplier_id')::uuid,'{"name":"Test","email":"test@example.invalid","phone":"000000000","street":"Testowa 1","postalCode":"00-001","city":"Miasto Testowe"}');
 set local role authenticated;
 do $$
 declare
@@ -48,7 +53,7 @@ begin
  if (select count(*) from public.drop_get_shipping_history(self_id)) <> 1
  or (select count(*) from public.drop_get_shipping_history(supplier_id)) <> 2
  or not exists(select 1 from public.orders where id=supplier_id and fulfillment_status='shipped'
-  and supplier_reference='SUP-001' and payment_status='pending') then
+  and supplier_reference='SUP-001' and payment_status='paid') then
   raise exception 'Missing shipping audit or inconsistent status';
  end if;
 end

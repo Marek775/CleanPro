@@ -7,8 +7,10 @@ insert into auth.users(id) values (current_setting('drop.test_admin')::uuid),
  (current_setting('drop.test_admin_two')::uuid);
 insert into drop_private.admins(user_id) values (current_setting('drop.test_admin')::uuid),
  (current_setting('drop.test_admin_two')::uuid);
-insert into public.orders(id,store_id,total_grosz,payment_status)
- values(current_setting('drop.test_order')::uuid,'gardenpro',20000,'paid');
+insert into public.orders(id,store_id,total_grosz,payment_status,checkout_delivery)
+ values(current_setting('drop.test_order')::uuid,'gardenpro',20000,'paid','courier');
+insert into drop_private.delivery_details(order_id,recipient)
+ values(current_setting('drop.test_order')::uuid,'{"name":"Test","email":"test@example.invalid","phone":"000000000","street":"Testowa 1","postalCode":"00-001","city":"Miasto Testowe"}');
 
 select set_config('request.jwt.claim.sub',current_setting('drop.test_admin'),true);
 set local role authenticated;

@@ -4,20 +4,16 @@
  const pageSize = 15;
  const titles = {
   new: 'Nowe zamówienia',
-  shipping: 'Braki w danych wysyłki',
+  shipping: 'Wysyłka zablokowana',
+  ready: 'Gotowe do wysyłki',
   cases: 'Zwroty i reklamacje do obsłużenia'
  };
- const missingLabels = {
-  source: 'sposób realizacji', carrier: 'przewoźnik',
-  tracking: 'numer śledzenia', supplier: 'numer zlecenia dostawcy'
- };
-
- window.createDropAdminQueue = ({ request, storeName, openOrder, sessionExpired }) => {
+ window.createDropAdminQueue = ({ request, storeName, openOrder, sessionExpired, shippingBlockerText }) => {
   const store = document.getElementById('queueStore');
   const groups = document.getElementById('queueGroups');
   const message = document.getElementById('queueMessage');
   const refreshButton = document.getElementById('queueRefresh');
-  const pages = {new:0,shipping:0,cases:0};
+  const pages = {new:0,shipping:0,ready:0,cases:0};
   const sections = new Map();
   let active = false, version = 0;
 
@@ -49,7 +45,7 @@
     const context = element('div');
     const since = new Date(item.since).toLocaleString('pl-PL');
     context.append(element('p',storeName(item.store_id)+' · '+since),element('code',item.order_id));
-    if (kind === 'shipping') context.append(element('p','Brakuje: '+item.missing.map(key => missingLabels[key]).join(', ')));
+    if (item.missing?.length) context.append(element('p',shippingBlockerText(item.missing)));
     if (kind === 'cases') context.append(element('p','Niezamknięte zgłoszenia: '+item.open_cases));
     const open = button('Otwórz zamówienie',async () => {
      const ticket = version;
@@ -89,8 +85,9 @@
    groups.inert = true;
    message.textContent = 'Pobieranie kolejki…';
    try {
-    const data = await request('/rest/v1/rpc/drop_work_queue','POST',{
-     p_store_id:store.value || null,p_new_page:pages.new,p_shipping_page:pages.shipping,p_cases_page:pages.cases
+    const data = await request('/rest/v1/rpc/drop_dispatch_work_queue','POST',{
+     p_store_id:store.value || null,p_new_page:pages.new,p_shipping_page:pages.shipping,
+     p_ready_page:pages.ready,p_cases_page:pages.cases
     });
     if (ticket !== version) return;
     let pageChanged = false;
