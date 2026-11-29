@@ -11,35 +11,134 @@ async function request(path,method='GET',body,access=token){
  if(!r.ok){const e=new Error('Request failed');e.status=r.status;throw e}
  return r.status===204?null:r.json()
 }
-function clear(){clearRecipient();generation++;token=null;current=[];if($('details')?.open)$('details').close();$('detailItems').replaceChildren();$('detailHistory').replaceChildren();$('detailSummary').textContent='';$('rows').replaceChildren();$('summary').textContent='';$('panel').hidden=true;$('login').hidden=false;$('password').value=''}
-async function load(){
- const g=generation;
- const rows=await request('/rest/v1/orders?select=id,store_id,created_at,total_grosz,currency,payment_status,fulfillment_status,checkout_delivery,checkout_payment_method,shipping_grosz,fee_grosz,discount_grosz,shipping_source,shipping_revision,shipping_carrier,tracking_number,supplier_reference,stripe_test_started_at&order=created_at.desc&limit=100');
- if(g!==generation||!token)return;
- render(rows);
+const pageSize = 50;
+const orderColumns = 'id,store_id,created_at,total_grosz,currency,payment_status,fulfillment_status,' +
+ 'checkout_delivery,checkout_payment_method,shipping_grosz,fee_grosz,discount_grosz,shipping_source,' +
+ 'shipping_revision,shipping_carrier,tracking_number,supplier_reference,stripe_test_started_at';
+const orderPath = '/rest/v1/orders?';
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const money = n => (Number(n)/100).toLocaleString('pl-PL',{style:'currency',currency:'PLN'});
+const labels = {pending:'Oczekująca',paid:'Opłacone',failed:'Nieudana',refunded:'Zwrot',new:'Nowe',
+ processing:'W realizacji',shipped:'Wysłane',delivered:'Dostarczone',cancelled:'Anulowane'};
+let current = [], stores = [], pageCursors = [null], listRequest = 0, filterTimer;
+
+function sessionExpired(error) {
+ if (error.status !== 401 && error.status !== 403) return false;
+ clear();
+ msg('Sesja wygasła lub brak dostępu. Zaloguj się ponownie.');
+ return true;
 }
-let current=[];
-const money=n=>(Number(n)/100).toLocaleString('pl-PL',{style:'currency',currency:'PLN'});
-const labels={pending:'Oczekująca',paid:'Opłacone',failed:'Nieudana',refunded:'Zwrot',new:'Nowe',processing:'W realizacji',shipped:'Wysłane',delivered:'Dostarczone',cancelled:'Anulowane'};
-function render(rows){
- current=rows;
- const filtered=rows.filter(o=>(!$('storeFilter')?.value||o.store_id===$('storeFilter').value)&&(! $('statusFilter')?.value||o.fulfillment_status===$('statusFilter').value)&&(! $('searchOrder')?.value||o.id.toLowerCase().includes($('searchOrder').value.toLowerCase().trim())));
+
+const operations = window.createDropAdminOperations({ request, money, labels, sessionExpired });
+
+function clear() {
+ clearRecipient();
+ clearTimeout(filterTimer);
+ generation++;
+ token = null;
+ current = [];
+ stores = [];
+ pageCursors = [null];
+ if ($('details').open) $('details').close();
+ for (const id of ['detailItems','detailHistory','rows','orderOperations']) $(id).replaceChildren();
+ $('detailSummary').textContent = $('summary').textContent = '';
+ operations.clear();
+ $('panel').hidden = true;
+ $('login').hidden = false;
+ $('password').value = '';
+}
+
+async function loadStores() {
+ const g = generation;
+ const result = await request('/rest/v1/stores?select=id,name&order=name.asc');
+ if (g !== generation || !token) return;
+ stores = result;
+ if (current.length) render(current,!$('nextPage').disabled);
+ $('storeFilter').replaceChildren(new Option('Wszystkie',''),
+  ...stores.map(store => new Option(store.name,store.id)));
+ operations.setStores(stores);
+}
+
+async function load() {
+ const g = generation, requestId = ++listRequest;
+ const query = new URLSearchParams({select:orderColumns,order:'created_at.desc,id.desc',limit:pageSize+1});
+ const search = $('searchOrder').value.trim();
+ let path = orderPath;
+ if (search && !/^[a-f0-9-]{1,36}$/i.test(search)) {
+  render([],false,'Wpisz numer zamówienia.');
+  return;
+ }
+ if (uuid.test(search)) query.set('id','eq.'+search);
+ else if (search) {
+  path = '/rest/v1/rpc/drop_search_orders?';
+  query.set('p_search',search);
+ }
+ if ($('storeFilter').value) query.set('store_id','eq.'+$('storeFilter').value);
+ if ($('statusFilter').value) query.set('fulfillment_status','eq.'+$('statusFilter').value);
+ const cursor = pageCursors.at(-1);
+ if (cursor) query.set('or','(created_at.lt.'+cursor.created_at+',and(created_at.eq.'+
+  cursor.created_at+',id.lt.'+cursor.id+'))');
+ const rows = await request(path+query);
+ if (g !== generation || requestId !== listRequest || !token) return;
+ render(rows.slice(0,pageSize),rows.length>pageSize);
+}
+
+async function getOrder(id) {
+ const query = new URLSearchParams({select:orderColumns,id:'eq.'+id});
+ const [order] = await request(orderPath+query);
+ return order;
+}
+
+function storeName(id) {
+ return stores.find(store => store.id === id)?.name || id;
+}
+
+function render(rows,hasMore,feedback) {
+ current = rows;
  $('rows').replaceChildren();
- for(const o of filtered){const tr=document.createElement('tr');for(const v of [o.id,o.store_id,new Date(o.created_at).toLocaleString('pl-PL'),money(o.total_grosz),labels[o.payment_status]||o.payment_status,labels[o.fulfillment_status]||o.fulfillment_status]){const td=document.createElement('td');td.textContent=v;tr.append(td)}const td=document.createElement('td'),btn=document.createElement('button');btn.textContent='Szczegóły';btn.onclick=()=>details(o);td.append(btn);tr.append(td);$('rows').append(tr)}
- $('summary').textContent='Widoczne: '+filtered.length+' / '+rows.length+' najnowszych zamówień (maks. 100). Dane testowe.';
- if($('kpiCount')){$('kpiCount').textContent=filtered.length;$('kpiValue').textContent=money(filtered.filter(o=>o.fulfillment_status!=='cancelled').reduce((n,o)=>n+Number(o.total_grosz),0));$('kpiPaid').textContent=money(filtered.filter(o=>o.payment_status==='paid'&&o.fulfillment_status!=='cancelled').reduce((n,o)=>n+Number(o.total_grosz),0));$('kpiNew').textContent=filtered.filter(o=>o.fulfillment_status==='new').length}
+ for (const order of rows) {
+  const row = document.createElement('tr');
+  for (const value of [order.id,storeName(order.store_id),new Date(order.created_at).toLocaleString('pl-PL'),
+   money(order.total_grosz),labels[order.payment_status],labels[order.fulfillment_status]]) {
+   const cell = document.createElement('td');
+   cell.textContent = value;
+   row.append(cell);
+  }
+  const cell = document.createElement('td'), button = document.createElement('button');
+  button.textContent = 'Szczegóły';
+  button.onclick = () => details(order);
+  cell.append(button);
+  row.append(cell);
+  $('rows').append(row);
+ }
+ $('summary').textContent = feedback || (rows.length
+  ? 'Strona '+pageCursors.length+' · zamówienia '+rows.length : 'Brak zamówień dla bieżących filtrów.');
+ $('previousPage').disabled = pageCursors.length === 1;
+ $('nextPage').disabled = !hasMore;
+ const active = rows.filter(order => order.fulfillment_status !== 'cancelled');
+ $('kpiCount').textContent = rows.length;
+ $('kpiValue').textContent = money(active.reduce((sum,order) => sum+Number(order.total_grosz),0));
+ $('kpiPaid').textContent = money(active.filter(order => order.payment_status === 'paid')
+  .reduce((sum,order) => sum+Number(order.total_grosz),0));
+ $('kpiNew').textContent = rows.filter(order => order.fulfillment_status === 'new').length;
 }
+
+async function refreshList() {
+ const g = generation;
+ try {
+  await load();
+ } catch (error) {
+  if (g === generation && !sessionExpired(error)) msg('Nie udało się odświeżyć zamówień.');
+ }
+}
+
 const deliveryLabels = { locker: 'Paczkomat InPost', courier: 'Kurier' };
 const paymentLabels = { blik: 'BLIK', transfer: 'Szybki przelew', card: 'Karta', cod: 'Za pobraniem' };
 const shippingLabels = { supplier: 'Dostawca w moim imieniu', self: 'Wysyłam samodzielnie' };
 let detailGeneration = 0;
 
-function usesShipping(order) {
- return order.store_id === 'cleanpro' && Boolean(order.checkout_payment_method);
-}
-
 function readyToShip(order) {
- return !usesShipping(order) || (order.shipping_source && order.shipping_carrier &&
+ return (order.shipping_source && order.shipping_carrier &&
   order.tracking_number && (order.shipping_source !== 'supplier' || order.supplier_reference));
 }
 
@@ -51,8 +150,7 @@ function shippingDescription(order) {
 function showShipping(order, history, visible, reload, setBusy) {
  const form = $('shippingForm'), select = $('shippingSource'), reference = $('supplierReference');
  const carrier = $('shippingCarrier'), tracking = $('trackingNumber');
- $('shippingDetails').hidden = !usesShipping(order);
- if (!usesShipping(order)) return;
+ $('shippingDetails').hidden = false;
 
  $('shippingSummary').textContent = shippingDescription(order) || 'Nie wybrano sposobu realizacji.';
  if (order.fulfillment_status === 'processing' && !readyToShip(order)) {
@@ -139,7 +237,7 @@ function clearRecipient() {
 }
 
 function showRecipient(order, recipient, items, visible) {
- if (!usesShipping(order)) return;
+ if (!order.checkout_delivery && !recipient) return;
  $('recipientDetails').hidden = false;
  const fieldList = $('recipientFields');
  if (!recipient) {
@@ -165,8 +263,8 @@ function showRecipient(order, recipient, items, visible) {
  $('supplierDraft').hidden = false;
  draft.value = [
   'ZLECENIE TESTOWE – NIE NADAWAĆ',
-  'Zamówienie CleanPro ' + order.id,
-  'Proszę o przygotowanie wysyłki w imieniu CleanPro.',
+  'Zamówienie ' + storeName(order.store_id) + ' ' + order.id,
+  'Proszę o przygotowanie wysyłki w imieniu sklepu ' + storeName(order.store_id) + '.',
   'Dostawa: ' + deliveryLabels[order.checkout_delivery],
   ...(order.checkout_payment_method === 'cod' ? ['Sposób płatności: za pobraniem (symulacja)'] : []),
   ...fields.map(([label, value]) => label + ': ' + value),
@@ -201,25 +299,26 @@ async function details(order, feedback = '') {
  $('detailHistory').replaceChildren();
  $('detailMessage').textContent = feedback || 'Pobieranie historii…';
  statusForm.hidden = true;
+ $('orderOperations').replaceChildren();
  $('shippingDetails').hidden = true;
  clearRecipient();
  const setBusy = busy => { save.disabled = $('saveShipping').disabled = busy; };
  const reload = async message => {
-  await load();
+  const [updated] = await Promise.all([getOrder(order.id),load()]);
   if (visible()) {
-   const updated = current.find(row => row.id === order.id);
-   if (updated) await details(updated, message);
+   if (updated) await details(updated,message);
    else dialog.close();
   }
  };
  if (!dialog.open) dialog.showModal();
 
  try {
-  const [items, history, shippingHistory, recipient] = await Promise.all([
+  const [items, history, shippingHistory, recipient, operational] = await Promise.all([
    request('/rest/v1/order_items?select=name,sku,quantity,unit_grosz&order_id=eq.' + encodeURIComponent(order.id)),
    request('/rest/v1/rpc/drop_get_fulfillment_history', 'POST', { p_order_id: order.id }),
-   usesShipping(order) ? request('/rest/v1/rpc/drop_get_shipping_history', 'POST', { p_order_id: order.id }) : [],
-   usesShipping(order) ? request('/rest/v1/rpc/drop_get_delivery_details', 'POST', { p_order_id: order.id }) : null
+   request('/rest/v1/rpc/drop_get_shipping_history', 'POST', { p_order_id: order.id }),
+   request('/rest/v1/rpc/drop_get_delivery_details', 'POST', { p_order_id: order.id }),
+   request('/rest/v1/rpc/drop_order_operations', 'POST', { p_order_id: order.id })
   ]);
   if (!visible()) return;
   $('detailItems').replaceChildren();
@@ -243,6 +342,7 @@ async function details(order, feedback = '') {
   }
   showShipping(order, shippingHistory, visible, reload, setBusy);
   showRecipient(order, recipient, items, visible);
+  operations.showOrder(order,operational,visible);
   $('detailMessage').textContent = feedback;
  } catch (error) {
   if (!visible()) return;
@@ -269,41 +369,47 @@ async function details(order, feedback = '') {
   select.disabled = true;
   setBusy(true);
   $('detailMessage').textContent = 'Zapisywanie statusu…';
-  let changed = false;
+  let saved = false;
   try {
    await request('/rest/v1/rpc/drop_update_fulfillment', 'POST', { p_order_id: order.id, p_status: next });
-   changed = true;
-   if (g !== generation) return;
-   await load();
-   if (visible()) await details(current.find(row => row.id === order.id) ||
-    { ...order, fulfillment_status: next }, 'Zapisano status.');
+   saved = true;
+   await reload('Zapisano status.');
+   operations.refresh(order.store_id);
   } catch (error) {
-   if (g !== generation) return;
-   if (error.status === 401 || error.status === 403) {
-    clear();
-    msg('Sesja wygasła lub brak dostępu. Zaloguj się ponownie.');
-    return;
-   }
-   if (changed) {
-    render(current.map(row => row.id === order.id ? { ...row, fulfillment_status: next } : row));
-    if (visible()) await details({ ...order, fulfillment_status: next },
-     'Zapisano status. Odśwież listę, aby pobrać aktualne dane.');
-   } else if (visible()) {
-    if (error.status === 409) {
-     statusForm.hidden = true;
-     $('shippingForm').hidden = true;
-     $('detailMessage').textContent = 'Status zamówienia uległ zmianie. Zamknij szczegóły i odśwież listę.';
-    } else {
-     $('detailMessage').textContent = 'Brak potwierdzenia zapisu. Odśwież listę i sprawdź historię.';
-     statusForm.hidden = true;
-     $('shippingForm').hidden = true;
-    }
-   }
+   if (!visible() || sessionExpired(error)) return;
+   $('detailMessage').textContent = saved ? 'Zapisano status. Odśwież listę, aby zobaczyć zmianę.' :
+    'Statusu nie zapisano. Odśwież dane zamówienia.';
+   statusForm.hidden = true;
+   $('shippingForm').hidden = true;
   }
  };
 }
-for(const id of ['storeFilter','statusFilter','searchOrder'])$(id)?.addEventListener('input',()=>render(current));
-$('details').addEventListener('close', () => { if (!$('details').open) clearRecipient(); });
+
+function filterChanged() {
+ clearTimeout(filterTimer);
+ listRequest++;
+ pageCursors = [null];
+ $('previousPage').disabled = $('nextPage').disabled = true;
+ filterTimer = setTimeout(refreshList,200);
+}
+for (const id of ['storeFilter','statusFilter','searchOrder']) $(id).addEventListener('input',filterChanged);
+$('previousPage').onclick = () => {
+ if (pageCursors.length <= 1) return;
+ pageCursors.pop();
+ $('previousPage').disabled = $('nextPage').disabled = true;
+ refreshList();
+};
+$('nextPage').onclick = () => {
+ if (!current.length) return;
+ pageCursors.push(current.at(-1));
+ $('previousPage').disabled = $('nextPage').disabled = true;
+ refreshList();
+};
+$('details').addEventListener('close', () => {
+ if ($('details').open) return;
+ clearRecipient();
+ $('orderOperations').replaceChildren();
+});
 $('closeDetails')?.addEventListener('click',()=>$('details').close());
 $('login').hidden=false;msg('Zaloguj się na konto administratora.');
 $('form').addEventListener('submit',async e=>{
@@ -321,10 +427,13 @@ $('form').addEventListener('submit',async e=>{
  const allowed=await request('/rest/v1/rpc/drop_is_admin','POST',{});
  if(g!==generation)return;
  if(allowed!==true){clear();msg('Konto nie ma uprawnień administratora.');return}
- await load();if(g!==generation)return;
+ await Promise.all([loadStores(),load()]);if(g!==generation)return;
  $('login').hidden=true;$('panel').hidden=false;msg('Zalogowano. Sesja nie jest zapisywana w przeglądarce.');
  }catch{if(g===generation){clear();msg('Logowanie lub odczyt danych nie powiódł się.')}}finally{$('password').value='';submit.disabled=false}
 });
-$('refresh').onclick=async()=>{const g=generation;try{await load()}catch(e){if(g!==generation)return;if(e.status===401||e.status===403){clear();msg('Sesja wygasła lub brak dostępu. Zaloguj się ponownie.')}else msg('Nie udało się odświeżyć zamówień.')}};
+$('refresh').onclick = () => {
+ refreshList();
+ operations.refresh();
+};
 $('logout').onclick=async()=>{const old=token;clear();msg('Wylogowano lokalnie.');try{if(old)await request('/auth/v1/logout?scope=local','POST',undefined,old)}catch{}};
 })();

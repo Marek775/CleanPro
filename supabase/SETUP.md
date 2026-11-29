@@ -48,3 +48,17 @@ Po przygotowaniu odbioru zdarzeń zapisz poniższe zmienne serwerowe wyłącznie
 | `DROP_STRIPE_SANDBOX` | `enabled` |
 
 Przetestuj kartę sukcesu, powrót po anulowaniu i wygaśnięcie sesji, ponowne dostarczenie tego samego zdarzenia oraz pełny zwrot z panelu Stripe Sandbox. Płatność jest oczekująca po powrocie z nieopłaconej sesji do czasu jej wygaśnięcia. Zwroty częściowe nie zmieniają statusu na „Zwrot”. Testy automatyczne: `node --test tests/*.test.cjs` i `supabase/tests/stripe_sandbox.sql`.
+
+## Operacje Drop Admin
+
+Gałąź `staging/drop-admin-operations` służy do testów panelu. Używa dotychczasowego testowego projektu Supabase.
+W osobnym Preview zmienne checkoutu i Stripe z gałęzi `staging/cleanpro-order-integration` nie są dziedziczone.
+Test checkoutu bez płatności wykonuj w istniejącym Preview checkoutu lub uruchom scenariusz SQL.
+Po migracji uruchom `supabase/tests/drop_admin_operations.sql` w testowej bazie. Test wycofuje fikcyjne dane.
+
+- Lista zamówień zawiera do 50 pozycji na stronie. Filtry działają na całej liście. Wyszukiwanie obsługuje cały numer lub jego fragment.
+- Wysyłka własna i przez dostawcę korzysta z tych samych pól i historii we wszystkich sklepach. Panel nie zamawia przewozu ani etykiet.
+- Zwroty i reklamacje mają historię decyzji. Akceptacja zgłoszenia nie wykonuje przelewu i nie zmienia zapasu.
+- Stany są utrzymywane per sklep i SKU, z ręcznymi ruchami i historią. Magazyn nie rezerwuje sztuk w checkout.
+- Rentowność w PLN obejmuje rozpoznane płatności, zwroty i zapisane koszty. Oczekujące kwoty są pokazywane osobno. Wpis zwrotu służy do rozliczenia kwoty, bez wywołania systemu płatności.
+- Panel zapisuje wewnętrzne powiadomienia o zamówieniach, zgłoszeniach i zejściu stanu do progu. Oznaczenia przeczytania są przypisane do administratora. Lista pokazuje 50 najnowszych wpisów na sklep.
