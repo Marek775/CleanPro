@@ -113,3 +113,18 @@ dla zdarzeń po migracji, bez odtwarzania dawnych e-maili.
 
 Podglądy nie mają dostawcy poczty ani mechanizmu wysyłki. Test obu sklepów,
 blokady duplikatów i uprawnień jest w `supabase/tests/customer_mail_previews.sql`.
+
+### Ustawienia realizacji sklepu
+
+W „Operacje sklepu” wybierz sklep i otwórz „Ustawienia realizacji”. Możesz
+podać domyślną wysyłkę własną albo przez dostawcę, przewoźnika, adres
+nadawcy, adres zwrotów i adres e-mail obsługi. Puste dane nie wymagają
+uzupełnienia. Konfiguracja nie zmienia danych zamówień ani checkoutu.
+
+W szczegółach zamówienia „Dane realizacji sklepu” pokazują aktualne
+ustawienia. W edytowalnym formularzu wysyłki przycisk „Użyj ustawień
+sklepu” uzupełnia puste pola sposobu realizacji i przewoźnika. Operator
+może je zmienić przed zapisaniem wysyłki. Adres e-mail jest informacją dla
+operatora. Wysyłka wiadomości pozostaje w trybie podglądu.
+
+Scenariusz SQL: `supabase/tests/store_fulfillment_settings.sql`.

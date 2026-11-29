@@ -65,7 +65,7 @@
   const rpc = (name, body) => request('/rest/v1/rpc/'+name,'POST',body);
   const feedback = error => ({
    404:'Rekord jest już niedostępny.',
-   409:'Operacja koliduje z bieżącym stanem lub wpis o tej nazwie już istnieje.',
+   409:'Dane się zmieniły lub wpis o tej nazwie już istnieje. Odśwież panel.',
    422:'Sprawdź wprowadzone dane.'
   })[error.status] || 'Nie udało się potwierdzić zapisu. Odśwież dane przed ponowną próbą.';
 
@@ -167,13 +167,40 @@
    for (const group of root.querySelectorAll('details')) group.open = opened.has(group.firstChild.textContent);
   }
 
-  function showStore(data, totals, store, visible) {
+  function showStore(data, totals, settings, store, visible) {
    const root = get('storeOperations');
    const opened = new Set([...root.querySelectorAll('details[open] > summary')].map(node => node.textContent));
    root.replaceChildren();
    async function save(action, values) {
     await rpc('drop_save_operation',{p_action:action,p_data:{store_id:store,...values}});
     if (visible()) await refresh(store,'Zapisano.');
+   }
+
+   const fulfillment = section(root,'Ustawienia realizacji');
+   if (settings) {
+    fulfillment.append(text('Ustawienia są podpowiedzią. Parametry zapisujesz osobno dla każdego zamówienia.'));
+    const source = select('shipping_source','Domyślny sposób realizacji',
+     [['self','Wysyłam samodzielnie'],['supplier','Dostawca w moim imieniu']],true);
+    source.querySelector('select').value = settings.shipping_source || '';
+    form(fulfillment,'Zapisz ustawienia realizacji',[
+     source,
+     input('carrier','Domyślny przewoźnik',{required:false,maxLength:60,value:settings.carrier || ''}),
+     input('sender_address','Adres nadawcy',{required:false,multiline:true,rows:3,maxLength:500,
+      value:settings.sender_address || ''}),
+     input('return_address','Adres zwrotów',{required:false,multiline:true,rows:3,maxLength:500,
+      value:settings.return_address || ''}),
+     input('support_email','E-mail obsługi sklepu',{required:false,type:'email',maxLength:254,
+      value:settings.support_email || ''})
+    ],async values => {
+     await rpc('drop_save_store_fulfillment_settings',{
+      p_store_id:store,p_revision:settings.revision,p_source:values.shipping_source,
+      p_carrier:values.carrier,p_sender_address:values.sender_address,
+      p_return_address:values.return_address,p_support_email:values.support_email
+     });
+     if (visible()) await refresh(store,'Zapisano ustawienia realizacji.');
+    },visible);
+   } else {
+    fulfillment.append(text('Ustawienia są niedostępne. Odśwież panel.'));
    }
 
    const suppliers = section(root,'Dostawcy');
@@ -253,11 +280,12 @@
    const visible = () => active === version && storeField.value === store;
    get('operationsMessage').textContent = 'Pobieranie operacji sklepu…';
    try {
-    const [data,totals] = await Promise.all([
-     rpc('drop_store_operations',{p_store_id:store}),rpc('drop_profitability',{p_store_id:store})
+    const [data,totals,settings] = await Promise.all([
+     rpc('drop_store_operations',{p_store_id:store}),rpc('drop_profitability',{p_store_id:store}),
+     rpc('drop_store_fulfillment_settings',{p_store_id:store}).catch(() => null)
     ]);
     if (visible()) {
-     showStore(data,totals,store,visible);
+     showStore(data,totals,settings,store,visible);
      get('operationsMessage').textContent = message;
     }
    } catch (error) {

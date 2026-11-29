@@ -36,6 +36,7 @@ const operations = window.createDropAdminOperations({
 function clear() {
  clearRecipient();
  clearOrderMail();
+ clearOrderStoreSettings();
  clearTimeout(filterTimer);
  generation++;
  token = null;
@@ -176,6 +177,55 @@ function shippingDescription(order) {
   order.supplier_reference && 'Zlecenie dostawcy ' + order.supplier_reference].filter(Boolean).join(' · ');
 }
 
+async function showStoreSettingsForOrder(order, visible, updateReference) {
+ const panel = $('orderStoreSettings'), content = $('orderStoreSettingsContent');
+ const apply = $('applyShippingDefaults');
+ panel.hidden = false;
+ content.textContent = 'Pobieranie ustawień sklepu…';
+ try {
+  const settings = await request('/rest/v1/rpc/drop_store_fulfillment_settings','POST',{p_store_id:order.store_id});
+  if (!visible()) return;
+  if (!settings?.revision) {
+   content.textContent = 'Brak konfiguracji. Uzupełnij ustawienia realizacji w operacjach sklepu.';
+   return;
+  }
+  content.replaceChildren();
+  const rows = [
+   ['Domyślna realizacja',shippingLabels[settings.shipping_source]],
+   ['Domyślny przewoźnik',settings.carrier],
+   ['Adres nadawcy',settings.sender_address],
+   ['Adres zwrotów',settings.return_address],
+   ['E-mail obsługi',settings.support_email]
+  ];
+  for (const [label,value] of rows) {
+   const line = document.createElement('p');
+   line.className = 'store-setting';
+   line.textContent = label + ': ' + (value || 'Brak');
+   content.append(line);
+  }
+  const source = $('shippingSource'), carrier = $('shippingCarrier');
+  if ($('shippingForm').hidden || (!settings.shipping_source && !settings.carrier)) return;
+  apply.hidden = false;
+  apply.onclick = () => {
+   if (!visible() || $('saveShipping').disabled) return;
+   if (!source.value && settings.shipping_source) source.value = settings.shipping_source;
+   if (!carrier.value.trim() && settings.carrier) carrier.value = settings.carrier;
+   updateReference();
+  };
+ } catch (error) {
+  if (visible() && !sessionExpired(error)) content.textContent = 'Nie udało się pobrać ustawień sklepu.';
+ }
+}
+
+function clearOrderStoreSettings() {
+ const panel = $('orderStoreSettings'), apply = $('applyShippingDefaults');
+ panel.hidden = true;
+ panel.open = false;
+ $('orderStoreSettingsContent').replaceChildren();
+ apply.hidden = true;
+ apply.onclick = null;
+}
+
 function showShipping(order, history, visible, reload, setBusy) {
  const session = generation;
  const form = $('shippingForm'), select = $('shippingSource'), reference = $('supplierReference');
@@ -206,6 +256,7 @@ function showShipping(order, history, visible, reload, setBusy) {
  };
  select.onchange = updateReference;
  updateReference();
+ showStoreSettingsForOrder(order,visible,updateReference);
  form.onsubmit = async event => {
   event.preventDefault();
   if (!visible() || $('saveShipping').disabled) return;
@@ -367,6 +418,7 @@ async function details(order, feedback = '') {
  const mailWasOpen = dialog.open && dialog.dataset.orderId === order.id && $('orderMail').open;
  dialog.dataset.orderId = order.id;
  clearOrderMail();
+ clearOrderStoreSettings();
  const visible = () => g === generation && detailId === detailGeneration && token && dialog.open;
  const statusForm = $('fulfillmentForm'), select = $('nextStatus'), save = $('saveStatus');
  const summary = [storeName(order.store_id),labels[order.fulfillment_status],labels[order.payment_status]];
@@ -510,6 +562,7 @@ $('details').addEventListener('close', () => {
  if ($('details').open) return;
  clearRecipient();
  clearOrderMail();
+ clearOrderStoreSettings();
  $('orderOperations').replaceChildren();
 });
 $('closeDetails')?.addEventListener('click',()=>$('details').close());

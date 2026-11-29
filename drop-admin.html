@@ -11,6 +11,7 @@ details summary{cursor:pointer;font-weight:700}
 .queue-entry code{overflow-wrap:anywhere}
 .queue-pagination{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .mail-body{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.store-setting{white-space:pre-wrap;overflow-wrap:anywhere}
 </style></head><body><header>DROP<span> ADMIN</span></header><main><p id="message" role="status" aria-live="polite">Sprawdzanie konfiguracji…</p><section id="login" hidden><h1>Logowanie administratora</h1><form id="form"><label>E-mail<input id="email" type="email" autocomplete="username" required></label><label>Hasło<input id="password" type="password" autocomplete="current-password" required></label><button id="submit">Zaloguj</button></form></section><section id="panel" hidden><h1>Centrum sprzedaży</h1><p>Środowisko testowe · KPI dotyczą bieżącej strony zamówień</p><div id="workQueue" aria-labelledby="queueHeading">
 <h2 id="queueHeading">Do obsłużenia</h2>
 <div class="filters">
@@ -35,7 +36,10 @@ details summary{cursor:pointer;font-weight:700}
 <div id="shippingDetails" hidden>
 <h3>Wysyłka testowa</h3>
 <p id="shippingSummary"></p>
+<details id="orderStoreSettings" hidden><summary>Dane realizacji sklepu</summary>
+<div id="orderStoreSettingsContent"></div></details>
 <form id="shippingForm" hidden>
+<button id="applyShippingDefaults" type="button" hidden>Użyj ustawień sklepu</button>
 <label>Kto wysyła paczkę<select id="shippingSource" required>
 <option value="">Wybierz sposób realizacji</option>
 <option value="supplier">Dostawca w moim imieniu</option>
