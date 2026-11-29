@@ -59,7 +59,7 @@
   return Number(whole)*100+Number(fraction.padEnd(2,'0'));
  }
 
- window.createDropAdminOperations = ({ request, money, labels, sessionExpired }) => {
+ window.createDropAdminOperations = ({ request, money, labels, sessionExpired, onCaseChanged }) => {
   let version = 0;
   const storeField = get('operationsStore');
   const rpc = (name, body) => request('/rest/v1/rpc/'+name,'POST',body);
@@ -104,6 +104,7 @@
 
    async function save(action, values) {
     await rpc('drop_save_operation',{p_action:action,p_data:{...orderArgs,...values}});
+    if (action === 'case_open' || action === 'case_status') onCaseChanged();
     if (!visible()) return;
     try {
      const updated = await rpc('drop_order_operations',{p_order_id:order.id});

@@ -29,7 +29,10 @@ function sessionExpired(error) {
  return true;
 }
 
-const operations = window.createDropAdminOperations({ request, money, labels, sessionExpired });
+const queue = window.createDropAdminQueue({ request, storeName, openOrder, sessionExpired });
+const operations = window.createDropAdminOperations({
+ request, money, labels, sessionExpired, onCaseChanged: queue.refresh
+});
 
 function clear() {
  clearRecipient();
@@ -43,6 +46,7 @@ function clear() {
  for (const id of ['detailItems','detailHistory','rows','orderOperations']) $(id).replaceChildren();
  $('detailSummary').textContent = $('summary').textContent = '';
  operations.clear();
+ queue.clear();
  $('panel').hidden = true;
  $('login').hidden = false;
  $('password').value = '';
@@ -57,6 +61,7 @@ async function loadStores() {
  $('storeFilter').replaceChildren(new Option('Wszystkie',''),
   ...stores.map(store => new Option(store.name,store.id)));
  operations.setStores(stores);
+ queue.setStores(stores);
 }
 
 async function load() {
@@ -81,6 +86,14 @@ async function load() {
  const rows = await request(path+query);
  if (g !== generation || requestId !== listRequest || !token) return;
  render(rows.slice(0,pageSize),rows.length>pageSize);
+}
+
+async function openOrder(id) {
+ const g = generation;
+ const order = await getOrder(id);
+ if (g !== generation || !token) return;
+ if (!order) throw new Error('Order unavailable');
+ return details(order);
 }
 
 async function getOrder(id) {
@@ -148,6 +161,7 @@ function shippingDescription(order) {
 }
 
 function showShipping(order, history, visible, reload, setBusy) {
+ const session = generation;
  const form = $('shippingForm'), select = $('shippingSource'), reference = $('supplierReference');
  const carrier = $('shippingCarrier'), tracking = $('trackingNumber');
  $('shippingDetails').hidden = false;
@@ -189,6 +203,7 @@ function showShipping(order, history, visible, reload, setBusy) {
     p_carrier: carrier.value.trim(), p_tracking: tracking.value.trim(),
     p_supplier_reference: select.value === 'supplier' ? reference.value.trim() : null
    });
+   if (session === generation) queue.refresh();
    if (visible()) await reload('Zapisano dane wysyłki.');
   } catch (error) {
    if (!visible()) return;
@@ -373,6 +388,7 @@ async function details(order, feedback = '') {
   try {
    await request('/rest/v1/rpc/drop_update_fulfillment', 'POST', { p_order_id: order.id, p_status: next });
    saved = true;
+   if (g === generation) queue.refresh();
    await reload('Zapisano status.');
    operations.refresh(order.store_id);
   } catch (error) {
@@ -434,6 +450,7 @@ $('form').addEventListener('submit',async e=>{
 $('refresh').onclick = () => {
  refreshList();
  operations.refresh();
+ queue.refresh();
 };
 $('logout').onclick=async()=>{const old=token;clear();msg('Wylogowano lokalnie.');try{if(old)await request('/auth/v1/logout?scope=local','POST',undefined,old)}catch{}};
 })();

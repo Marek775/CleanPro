@@ -62,3 +62,15 @@ Po migracji uruchom `supabase/tests/drop_admin_operations.sql` w testowej bazie.
 - Stany są utrzymywane per sklep i SKU, z ręcznymi ruchami i historią. Magazyn nie rezerwuje sztuk w checkout.
 - Rentowność w PLN obejmuje rozpoznane płatności, zwroty i zapisane koszty. Oczekujące kwoty są pokazywane osobno. Wpis zwrotu służy do rozliczenia kwoty, bez wywołania systemu płatności.
 - Panel zapisuje wewnętrzne powiadomienia o zamówieniach, zgłoszeniach i zejściu stanu do progu. Oznaczenia przeczytania są przypisane do administratora. Lista pokazuje 50 najnowszych wpisów na sklep.
+
+### Kolejka „Do obsłużenia”
+
+Na ekranie głównym panel pokazuje nowe zamówienia, braki w danych wysyłki
+zamówień w realizacji oraz zamówienia z niezamkniętymi zwrotami lub reklamacjami.
+Możesz wybrać sklep albo wyświetlić wszystkie. Każda sekcja ma osobny licznik
+i pokazuje 15 najstarszych pozycji na stronie. Zamówienie z kilkoma zgłoszeniami
+widnieje w tej sekcji raz, z liczbą zgłoszeń. Zapis statusu, wysyłki lub zgłoszenia
+odświeża kolejkę. Przycisk „Odśwież kolejkę” pobiera zmiany od innych operatorów.
+
+Test kategorii, stronicowania, filtrów i uprawnień znajduje się w
+`supabase/tests/drop_work_queue.sql`.
