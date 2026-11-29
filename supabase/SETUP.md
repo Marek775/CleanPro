@@ -100,3 +100,16 @@ w realizacji, a zablokowane wpisy pokazują powód. Płatności w scenariuszach
 SQL są symulowane, bez operatora płatności.
 
 Scenariusz znajduje się w `supabase/tests/shipping_readiness.sql`.
+
+### Podgląd e-maili do klientów
+
+„Wiadomości” w szczegółach zamówienia pokazują w historii testową treść,
+markę nadawcy, odbiorcę, temat i datę zapisu. Pierwszy podgląd powstaje przy
+zapisie danych odbiorcy z checkoutu. Drugi powstaje po zapisaniu statusu
+„Wysłane”. Powtórzenia są blokowane osobno dla każdego zdarzenia i zamówienia.
+Wiadomość o paczce zawiera przewoźnika i numer śledzenia, a dla InPost i DPD
+także oficjalny adres strony śledzenia. Historia powstaje
+dla zdarzeń po migracji, bez odtwarzania dawnych e-maili.
+
+Podglądy nie mają dostawcy poczty ani mechanizmu wysyłki. Test obu sklepów,
+blokady duplikatów i uprawnień jest w `supabase/tests/customer_mail_previews.sql`.

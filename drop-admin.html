@@ -10,6 +10,7 @@ details summary{cursor:pointer;font-weight:700}
 .queue-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .queue-entry code{overflow-wrap:anywhere}
 .queue-pagination{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mail-body{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
 </style></head><body><header>DROP<span> ADMIN</span></header><main><p id="message" role="status" aria-live="polite">Sprawdzanie konfiguracji…</p><section id="login" hidden><h1>Logowanie administratora</h1><form id="form"><label>E-mail<input id="email" type="email" autocomplete="username" required></label><label>Hasło<input id="password" type="password" autocomplete="current-password" required></label><button id="submit">Zaloguj</button></form></section><section id="panel" hidden><h1>Centrum sprzedaży</h1><p>Środowisko testowe · KPI dotyczą bieżącej strony zamówień</p><div id="workQueue" aria-labelledby="queueHeading">
 <h2 id="queueHeading">Do obsłużenia</h2>
 <div class="filters">
@@ -56,4 +57,10 @@ details summary{cursor:pointer;font-weight:700}
 <h3>Historia zmian statusu</h3>
 <ol id="detailHistory"></ol>
 <div id="orderOperations"></div>
+<details id="orderMail"><summary>Wiadomości</summary>
+<p>Podgląd testowy. Wiadomości nie są wysyłane.</p>
+<p id="orderMailMessage" role="status"></p>
+<div id="orderMailEntries"></div>
+<button id="orderMailReload" type="button">Odśwież wiadomości</button>
+</details>
 <button id="closeDetails">Zamknij</button></dialog></main><script src="drop-admin-config.js"></script><script src="drop-admin-operations.js"></script><script src="drop-admin-queue.js"></script><script src="drop-admin.js"></script></body></html>

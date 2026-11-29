@@ -35,6 +35,7 @@ const operations = window.createDropAdminOperations({
 
 function clear() {
  clearRecipient();
+ clearOrderMail();
  clearTimeout(filterTimer);
  generation++;
  token = null;
@@ -310,8 +311,62 @@ function showRecipient(order, recipient, items, visible) {
  };
 }
 
+function clearOrderMail() {
+ const panel = $('orderMail');
+ panel.ontoggle = null;
+ panel.open = false;
+ $('orderMailReload').onclick = null;
+ $('orderMailReload').disabled = false;
+ $('orderMailEntries').replaceChildren();
+ $('orderMailMessage').textContent = '';
+}
+
+function bindOrderMail(orderId, visible, startOpen) {
+ const panel = $('orderMail'), status = $('orderMailMessage'), root = $('orderMailEntries');
+ const refresh = $('orderMailReload');
+ async function loadMail() {
+  if (!visible() || refresh.disabled) return;
+  refresh.disabled = true;
+  status.textContent = 'Pobieranie wiadomości…';
+  try {
+   const messages = await request('/rest/v1/rpc/drop_order_mail_previews','POST',{p_order_id:orderId});
+   if (!visible()) return;
+   root.replaceChildren();
+   for (const message of messages) {
+    const row = document.createElement('details');
+    const heading = document.createElement('summary');
+    heading.textContent = message.event === 'order_recorded' ? 'Zamówienie zapisane' : 'Paczka nadana';
+    const meta = document.createElement('p');
+    meta.textContent = 'Zapisano w trybie testowym · ' + new Date(message.created_at).toLocaleString('pl-PL');
+    const sender = document.createElement('p');
+    sender.textContent = 'Nadawca: ' + message.sender_name;
+    const recipient = document.createElement('p');
+    recipient.textContent = 'Odbiorca: ' + (message.recipient_email || 'Brak adresu e-mail');
+    const subject = document.createElement('p');
+    subject.textContent = 'Temat: ' + message.subject;
+    const body = document.createElement('div');
+    body.className = 'mail-body';
+    body.textContent = message.body;
+    row.append(heading,meta,sender,recipient,subject,body);
+    root.append(row);
+   }
+   status.textContent = messages.length ? '' : 'Brak zapisanych wiadomości dla tego zamówienia.';
+  } catch (error) {
+   if (visible() && !sessionExpired(error)) status.textContent = 'Nie udało się pobrać wiadomości.';
+  } finally {
+   if (visible()) refresh.disabled = false;
+  }
+ }
+ panel.ontoggle = () => { if (panel.open) loadMail(); };
+ refresh.onclick = loadMail;
+ panel.open = startOpen;
+}
+
 async function details(order, feedback = '') {
  const g = generation, detailId = ++detailGeneration, dialog = $('details');
+ const mailWasOpen = dialog.open && dialog.dataset.orderId === order.id && $('orderMail').open;
+ dialog.dataset.orderId = order.id;
+ clearOrderMail();
  const visible = () => g === generation && detailId === detailGeneration && token && dialog.open;
  const statusForm = $('fulfillmentForm'), select = $('nextStatus'), save = $('saveStatus');
  const summary = [storeName(order.store_id),labels[order.fulfillment_status],labels[order.payment_status]];
@@ -342,6 +397,7 @@ async function details(order, feedback = '') {
   }
  };
  if (!dialog.open) dialog.showModal();
+ bindOrderMail(order.id,visible,mailWasOpen);
 
  let blockers;
  try {
@@ -453,6 +509,7 @@ $('nextPage').onclick = () => {
 $('details').addEventListener('close', () => {
  if ($('details').open) return;
  clearRecipient();
+ clearOrderMail();
  $('orderOperations').replaceChildren();
 });
 $('closeDetails')?.addEventListener('click',()=>$('details').close());
