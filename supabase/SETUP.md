@@ -111,8 +111,31 @@ Wiadomość o paczce zawiera przewoźnika i numer śledzenia, a dla InPost i DPD
 także oficjalny adres strony śledzenia. Historia powstaje
 dla zdarzeń po migracji, bez odtwarzania dawnych e-maili.
 
-Podglądy nie mają dostawcy poczty ani mechanizmu wysyłki. Test obu sklepów,
-blokady duplikatów i uprawnień jest w `supabase/tests/customer_mail_previews.sql`.
+### Wysyłka testowa przez Resend
+
+W chronionym Preview gałęzi `staging/cleanpro-order-integration` otwórz
+szczegóły zamówienia, rozwiń „Wiadomości” i wybierz „Wyślij testowo” przy
+wybranym podglądzie. Wysyłka wymaga sesji administratora. Każda wiadomość ma
+oznaczenie [TEST] i trafia wyłącznie na `akcesoriapro@gmail.com`. Marka
+nadawcy pochodzi z podglądu zamówienia danego sklepu.
+
+Transport używa serwerowego `RESEND_API_KEY` z Vercel. Domyślny adres nadawcy
+`onboarding@resend.dev` obsługuje wysyłkę do adresu konta Resend. Opcjonalny
+`DROP_MAIL_FROM` wskazuje adres w istniejącej zweryfikowanej domenie.
+Aby zapobiec dopłatom, transport wymaga potwierdzenia wolnego miejsca w planie
+Free przez `GET /usage`. Ten odczyt wymaga klucza Resend z pełnym dostępem.
+Gdy odczyt limitu się nie powiedzie lub zabraknie miejsca, transport wstrzyma
+wysyłkę.
+
+Po dodaniu do kolejki treść i odbiorca są zapisywani wraz z próbami wysyłki.
+Panel ponawia błędy przejściowe z opóźnieniem, gdy sekcja jest otwarta, i wznawia
+oczekujące próby po ponownym otwarciu. Każde zdarzenie zamówienia może zostać
+przyjęte raz. Po maksymalnie czterech próbach lub upływie okna ponowień status
+wymaga sprawdzenia w historii. „Przyjęta przez Resend” oznacza odpowiedź
+dostawcy z identyfikatorem wiadomości.
+
+Testy są w `supabase/tests/customer_mail_previews.sql`,
+`supabase/tests/customer_mail_delivery.sql` i `tests/customer-mail.test.cjs`.
 
 ### Ustawienia realizacji sklepu
 
@@ -125,6 +148,6 @@ W szczegółach zamówienia „Dane realizacji sklepu” pokazują aktualne
 ustawienia. W edytowalnym formularzu wysyłki przycisk „Użyj ustawień
 sklepu” uzupełnia puste pola sposobu realizacji i przewoźnika. Operator
 może je zmienić przed zapisaniem wysyłki. Adres e-mail jest informacją dla
-operatora. Wysyłka wiadomości pozostaje w trybie podglądu.
+operatora.
 
 Scenariusz SQL: `supabase/tests/store_fulfillment_settings.sql`.

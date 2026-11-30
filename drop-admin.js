@@ -372,7 +372,10 @@ function showRecipient(order, recipient, items, visible) {
  };
 }
 
+let orderMailTimer;
+
 function clearOrderMail() {
+ clearTimeout(orderMailTimer);
  const panel = $('orderMail');
  panel.ontoggle = null;
  panel.open = false;
@@ -385,41 +388,112 @@ function clearOrderMail() {
 function bindOrderMail(orderId, visible, startOpen) {
  const panel = $('orderMail'), status = $('orderMailMessage'), root = $('orderMailEntries');
  const refresh = $('orderMailReload');
- async function loadMail() {
-  if (!visible() || refresh.disabled) return;
+ const states = {queued:'W kolejce', sending:'Wysyłanie', retry:'Oczekuje na ponowienie',
+  sent:'Przyjęta przez Resend', failed:'Wysyłka nieudana', interrupted:'Przerwana'};
+ const formatDate = value => new Date(value).toLocaleString('pl-PL');
+ let busy = false;
+
+ async function send(event, action) {
+  const response = await fetch('/api/customer-mail', {
+   method: 'POST',
+   headers: { apikey: cfg.publishableKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+   body: JSON.stringify({ orderId, event, action }),
+   cache: 'no-store',
+   redirect: 'error'
+  });
+  if (!response.ok) throw Object.assign(new Error('Mail request failed'), { status: response.status });
+ }
+
+ async function update(event, action) {
+  if (!visible() || !panel.open || busy) return;
+  busy = true;
+  clearTimeout(orderMailTimer);
   refresh.disabled = true;
-  status.textContent = 'Pobieranie wiadomości…';
+  status.textContent = action ? 'Przetwarzanie wiadomości…' : 'Pobieranie wiadomości…';
+  let feedback = '';
   try {
-   const messages = await request('/rest/v1/rpc/drop_order_mail_previews','POST',{p_order_id:orderId});
-   if (!visible()) return;
+   if (action) await send(event, action);
+  } catch (error) {
+   if (!visible() || sessionExpired(error)) return;
+   feedback = error.status === 404 ? 'Wysyłka jest niedostępna w tym wdrożeniu.' :
+    'Nie udało się potwierdzić wyniku. Sprawdź historię wiadomości.';
+  } finally {
+   busy = false;
+   if (visible()) refresh.disabled = false;
+  }
+  if (!visible() || !panel.open) return;
+  busy = true;
+  refresh.disabled = true;
+  try {
+   const params = {p_order_id:orderId};
+   const [messages, deliveries] = await Promise.all([
+    request('/rest/v1/rpc/drop_order_mail_previews','POST',params),
+    request('/rest/v1/rpc/drop_order_mail_history','POST',params)
+   ]);
+   if (!visible() || !panel.open) return;
+   const expanded = new Set([...root.querySelectorAll('details[open]')].map(item => item.dataset.event));
    root.replaceChildren();
+   let next;
    for (const message of messages) {
     const row = document.createElement('details');
+    row.open = expanded.has(message.event);
+    row.dataset.event = message.event;
+    const delivery = deliveries.find(item => item.event === message.event);
     const heading = document.createElement('summary');
-    heading.textContent = message.event === 'order_recorded' ? 'Zamówienie zapisane' : 'Paczka nadana';
+    heading.textContent = (message.event === 'order_recorded' ? 'Zamówienie zapisane' : 'Paczka nadana') +
+     (delivery ? ' · ' + states[delivery.status] : '');
     const meta = document.createElement('p');
-    meta.textContent = 'Zapisano w trybie testowym · ' + new Date(message.created_at).toLocaleString('pl-PL');
+    meta.textContent = 'Zapisano w trybie testowym · ' + formatDate(message.created_at);
     const sender = document.createElement('p');
     sender.textContent = 'Nadawca: ' + message.sender_name;
     const recipient = document.createElement('p');
-    recipient.textContent = 'Odbiorca: ' + (message.recipient_email || 'Brak adresu e-mail');
+    recipient.textContent = 'Odbiorca podglądu: ' + (message.recipient_email || 'Brak adresu e-mail');
     const subject = document.createElement('p');
     subject.textContent = 'Temat: ' + message.subject;
     const body = document.createElement('div');
     body.className = 'mail-body';
     body.textContent = message.body;
     row.append(heading,meta,sender,recipient,subject,body);
+
+    if (delivery) {
+     const info = document.createElement('p');
+     info.textContent = states[delivery.status] + ' · ' + delivery.recipient + ' · ' +
+      formatDate(delivery.sent_at || delivery.queued_at);
+     row.append(info);
+     if (delivery.attempts.length) {
+      const history = document.createElement('ol');
+      for (const attempt of delivery.attempts) {
+       const item = document.createElement('li');
+       item.textContent = formatDate(attempt.started_at) + ' · ' + states[attempt.outcome] +
+        (attempt.error_code ? ' (' + attempt.error_code + ')' : '');
+       history.append(item);
+      }
+      row.append(history);
+     }
+     if (delivery.next_check_at && (!next || delivery.next_check_at < next.next_check_at)) next = delivery;
+    } else {
+     const sendButton = document.createElement('button');
+     sendButton.type = 'button';
+     sendButton.textContent = 'Wyślij testowo';
+     sendButton.onclick = () => update(message.event, 'enqueue');
+     row.append(sendButton);
+    }
     root.append(row);
    }
-   status.textContent = messages.length ? '' : 'Brak zapisanych wiadomości dla tego zamówienia.';
+   status.textContent = feedback || (messages.length ? '' : 'Brak zapisanych wiadomości dla tego zamówienia.');
+   if (next) {
+    const delay = Math.max(feedback ? 20000 : 1000, Date.parse(next.next_check_at) - Date.now());
+    orderMailTimer = setTimeout(() => update(next.event, 'process'), delay);
+   }
   } catch (error) {
    if (visible() && !sessionExpired(error)) status.textContent = 'Nie udało się pobrać wiadomości.';
   } finally {
+   busy = false;
    if (visible()) refresh.disabled = false;
   }
  }
- panel.ontoggle = () => { if (panel.open) loadMail(); };
- refresh.onclick = loadMail;
+ panel.ontoggle = () => panel.open ? update() : clearTimeout(orderMailTimer);
+ refresh.onclick = () => update();
  panel.open = startOpen;
 }
 
