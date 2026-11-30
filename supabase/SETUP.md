@@ -129,7 +129,10 @@ wysyłkę.
 
 Po dodaniu do kolejki treść i odbiorca są zapisywani wraz z próbami wysyłki.
 Panel ponawia błędy przejściowe z opóźnieniem, gdy sekcja jest otwarta, i wznawia
-oczekujące próby po ponownym otwarciu. Każde zdarzenie zamówienia może zostać
+oczekujące próby po ponownym otwarciu. Po usunięciu problemu z odczytem limitu
+przycisk „Ponów wysyłkę testową” wznawia ten sam wpis, jeśli wszystkie
+poprzednie próby zakończyły się przed wywołaniem wysyłki.
+Każde zdarzenie zamówienia może zostać
 przyjęte raz. Po maksymalnie czterech próbach lub upływie okna ponowień status
 wymaga sprawdzenia w historii. „Przyjęta przez Resend” oznacza odpowiedź
 dostawcy z identyfikatorem wiadomości.

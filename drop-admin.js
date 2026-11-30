@@ -398,7 +398,8 @@ function bindOrderMail(orderId, visible, startOpen) {
   preview_not_found:'Brak podglądu tej wiadomości.',
   database_unavailable:'Baza wiadomości jest chwilowo niedostępna.',
   mail_status_unavailable:'Nie udało się potwierdzić wysyłki. Sprawdź historię.',
-  quota_http_401:'Resend nie zezwolił na sprawdzenie limitu.',
+  mail_retry_unavailable:'Tej wiadomości nie można ponowić. Stan w kolejce mógł się zmienić.',
+  quota_http_401:'Resend odrzucił klucz przy sprawdzaniu limitu. Sprawdź jego ważność i uprawnienia.',
   quota_http_403:'Resend nie zezwolił na sprawdzenie limitu.',
   quota_unverified:'Nie udało się potwierdzić bezpłatnego limitu Resend.',
   quota_exhausted:'Wyczerpano bezpłatny limit Resend.'
@@ -481,7 +482,6 @@ function bindOrderMail(orderId, visible, startOpen) {
     row.append(heading,meta,sender,recipient,subject,body);
 
     if (delivery) {
-     feedback.delete(message.event);
      const info = document.createElement('p');
      info.textContent = states[delivery.status] + ' · ' + delivery.recipient + ' · ' +
       formatDate(delivery.sent_at || delivery.queued_at);
@@ -498,15 +498,20 @@ function bindOrderMail(orderId, visible, startOpen) {
       row.append(history);
      }
      if (delivery.next_check_at && (!next || delivery.next_check_at < next.next_check_at)) next = delivery;
-    } else {
+    }
+    const canRetry = delivery?.status === 'failed' && delivery.attempts.length > 0 &&
+     delivery.attempts.length < 4 && delivery.attempts.every(attempt =>
+      ['failed','retry'].includes(attempt.outcome) && attempt.error_code?.startsWith('quota_'));
+    if (!delivery || canRetry) {
      const sendButton = document.createElement('button');
+     const label = canRetry ? 'Ponów wysyłkę testową' : 'Wyślij testowo';
      sendButton.type = 'button';
-     sendButton.textContent = 'Wyślij testowo';
-     sendButton.onclick = () => update(message.event, 'enqueue');
+     sendButton.textContent = label;
+     sendButton.onclick = () => update(message.event, canRetry ? 'retry' : 'enqueue');
      const sendMessage = document.createElement('p');
      sendMessage.setAttribute('role', 'status');
      sendMessage.textContent = feedback.get(message.event) || '';
-     sendControls.set(message.event, {button:sendButton, message:sendMessage});
+     sendControls.set(message.event, {button:sendButton, message:sendMessage, label});
      row.append(sendButton,sendMessage);
     }
     root.append(row);
@@ -525,9 +530,9 @@ function bindOrderMail(orderId, visible, startOpen) {
    busy = false;
    if (visible()) {
     refresh.disabled = false;
-    for (const {button} of sendControls.values()) {
+    for (const {button,label} of sendControls.values()) {
      button.disabled = false;
-     button.textContent = 'Wyślij testowo';
+     button.textContent = label;
     }
    }
   }

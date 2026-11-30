@@ -56,7 +56,7 @@ module.exports = async function customerMail(req, res) {
 
   const body = req.body;
   if (!body || Object.keys(body).length !== 3 || typeof body.orderId !== 'string' ||
-      !UUID.test(body.orderId) || !EVENTS.has(body.event) || !['enqueue', 'process'].includes(body.action)) {
+      !UUID.test(body.orderId) || !EVENTS.has(body.event) || !['enqueue', 'process', 'retry'].includes(body.action)) {
     return res.status(400).json({ error: 'invalid_request' });
   }
   try {
@@ -71,11 +71,14 @@ module.exports = async function customerMail(req, res) {
   const service = { apikey: serviceKey };
   if (!serviceKey.startsWith('sb_secret_')) service.Authorization = 'Bearer ' + serviceKey;
   const scope = { p_order_id: body.orderId, p_event: body.event };
-  let stage = body.action === 'enqueue' ? 'enqueue' : 'claim';
+  let stage = body.action;
   try {
     if (body.action === 'enqueue' &&
         !await rpc(url, 'drop_enqueue_customer_mail', service, { ...scope, p_sender_address: sender })) {
       return res.status(404).json({ error: 'preview_not_found' });
+    }
+    if (body.action === 'retry' && !await rpc(url, 'drop_retry_customer_mail', service, scope)) {
+      return res.status(409).json({ error: 'mail_retry_unavailable' });
     }
     stage = 'claim';
     const [job] = await rpc(url, 'drop_claim_customer_mail', service, scope);

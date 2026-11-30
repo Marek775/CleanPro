@@ -80,8 +80,25 @@ begin
  end if;
  select * into strict retry_job from public.drop_claim_customer_mail(garden,'order_recorded');
  perform public.drop_finish_customer_mail(retry_job.id,1,null,false,'send_http_403',0);
- if exists (select from public.drop_claim_customer_mail(garden,'order_recorded')) then
-  raise exception 'Permanent failure was retried';
+ if exists (select from public.drop_claim_customer_mail(garden,'order_recorded'))
+  or public.drop_retry_customer_mail(garden,'order_recorded')
+  or public.drop_retry_customer_mail(clean,'order_recorded') then
+  raise exception 'A dispatch failure or accepted message was reopened';
+ end if;
+
+ -- Simulate a known pre-dispatch failure and verify recovery retains both the id and history.
+ update drop_private.customer_mail_attempts set error_code='quota_http_401'
+ where queue_id=retry_job.id and attempt=1;
+ update drop_private.customer_mail_queue set first_attempt_at=now()-interval '2 days' where id=retry_job.id;
+ if not public.drop_retry_customer_mail(garden,'order_recorded')
+  or public.drop_retry_customer_mail(garden,'order_recorded') then
+  raise exception 'A blocked message must reopen once';
+ end if;
+ select * into strict job from public.drop_claim_customer_mail(garden,'order_recorded');
+ if job.id <> retry_job.id or job.attempt <> 2
+  or not exists (select from drop_private.customer_mail_attempts
+   where queue_id=job.id and attempt=1 and error_code='quota_http_401') then
+  raise exception 'Reopening changed the queued snapshot or attempt history';
  end if;
 end $$;
 reset role;
@@ -97,6 +114,7 @@ begin
  end if;
  if has_function_privilege(current_user,'public.drop_enqueue_customer_mail(uuid,text,text)','execute')
   or has_function_privilege(current_user,'public.drop_claim_customer_mail(uuid,text)','execute')
+  or has_function_privilege(current_user,'public.drop_retry_customer_mail(uuid,text)','execute')
   or has_function_privilege(current_user,'public.drop_finish_customer_mail(uuid,integer,uuid,boolean,text,integer)','execute') then
   raise exception 'Browser can invoke service-only RPC';
  end if;

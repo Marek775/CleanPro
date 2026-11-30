@@ -132,3 +132,32 @@ test('fails closed with an invalid recipient, exhausted quota, or unverified bil
   usage = { used: 0, limit: null };
   assert.deepEqual(await sendCustomerMail(job, 'fixture'), { error: 'quota_unverified' });
 });
+
+
+test('denied usage never attempts to send and preserves a distinct failure code', async t => {
+  const remote = t.mock.method(global, 'fetch', async url => {
+    assert.ok(url.endsWith('/usage'));
+    return Response.json({ name: 'restricted_api_key' }, { status: 401 });
+  });
+  assert.deepEqual(await sendCustomerMail(job, 'fixture'), { error: 'quota_http_401', retry: false, retryAfter: 0 });
+  assert.equal(remote.mock.callCount(), 1);
+});
+
+test('manual retry requires an eligible existing job before claiming', async t => {
+  setup(t);
+  let eligible = false;
+  const remote = t.mock.method(global, 'fetch', async (url, opts) => {
+    const path = new URL(url).pathname.split('/').at(-1);
+    if (path === 'drop_is_admin') return Response.json(true);
+    assert.deepEqual(JSON.parse(opts.body), { p_order_id: orderId, p_event: 'order_recorded' });
+    if (path === 'drop_retry_customer_mail') return Response.json(eligible);
+    if (path === 'drop_claim_customer_mail') return Response.json([]);
+    assert.fail(path);
+  });
+  const req = { body: { orderId, event: 'order_recorded', action: 'retry' } };
+  assert.deepEqual(await invoke(req), [409, { error: 'mail_retry_unavailable' }]);
+  assert.equal(remote.mock.callCount(), 2);
+  eligible = true;
+  assert.deepEqual(await invoke(req), [200, { processed: false }]);
+  assert.equal(remote.mock.callCount(), 5);
+});
