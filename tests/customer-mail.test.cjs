@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const handler = require('../api/customer-mail');
-const { sendCustomerMail } = require('../server/customer-mail');
+const { sendCustomerMail, renderCustomerMail } = require('../server/customer-mail');
 
 const orderId = 'c0d0afe4-d9e1-4e1f-ba6c-c81a66a85c83';
 const queueId = '359d27fc-1573-46a1-b0f6-822c10ef0367';
@@ -90,7 +90,7 @@ test('processes the snapshot and records acceptance, then skips a duplicate', as
       case 'usage': return Response.json(quota);
       case 'emails':
         assert.equal(opts.headers['Idempotency-Key'], 'drop-preview/' + queueId);
-        assert.deepEqual(JSON.parse(opts.body), { from: job.sender, to: [job.recipient], subject: job.subject, text: job.body });
+        assert.deepEqual(JSON.parse(opts.body), { from: job.sender, to: [job.recipient], subject: job.subject, text: job.body, html: renderCustomerMail(job) });
         return Response.json({ id: providerId });
       case 'drop_finish_customer_mail':
         finishes++;
@@ -160,4 +160,12 @@ test('manual retry requires an eligible existing job before claiming', async t =
   eligible = true;
   assert.deepEqual(await invoke(req), [200, { processed: false }]);
   assert.equal(remote.mock.callCount(), 5);
+});
+
+test('HTML layout escapes untrusted content and preserves text lines', () => {
+  const html = renderCustomerMail({...job, subject: '<script>alert(1)</script>', body: 'A & B\nDruga linia'});
+  assert.ok(html.includes('GardenPro'));
+  assert.ok(html.includes('&lt;script&gt;'));
+  assert.ok(!html.includes('<script>'));
+  assert.ok(html.includes('A &amp; B<br>Druga linia'));
 });
