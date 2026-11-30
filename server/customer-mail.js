@@ -19,7 +19,7 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 }
 
-function renderCustomerMail(job) {
+function renderLegacyCustomerMail(job) {
   const brand = String(job.sender || '').split('<')[0].trim();
   const color = brand === 'GardenPro' ? '#426b35' : '#214e40';
   const subject = String(job.subject || '');
@@ -30,6 +30,24 @@ function renderCustomerMail(job) {
     '<p style="margin:0 0 16px;line-height:1.6">' + escapeHtml(part).replace(/\r?\n/g, '<br>') + '</p>'
   ).join('');
   return '<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f3f5f4;font-family:Arial,sans-serif;color:#24312b"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden"><tr><td align="center" style="background:'+color+';padding:28px;color:#ffffff;font-size:28px;font-weight:bold">'+escapeHtml(brand)+'</td></tr><tr><td align="center" style="padding:32px 24px 16px"><p style="color:'+color+';font-size:13px;font-weight:bold;margin:0 0 12px">WIADOMOŚĆ TRANSAKCYJNA</p><h1 style="font-size:26px;line-height:1.3;margin:0 0 12px">'+titles[kind]+'</h1><p style="font-size:12px;overflow-wrap:anywhere;word-break:break-word;margin:0">'+escapeHtml(subject)+'</p></td></tr><tr><td style="padding:12px 24px 28px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#edf3ef;border-radius:8px"><tr><td style="padding:20px;font-size:16px"><h2 style="font-size:18px;margin:0 0 18px">'+intros[kind]+'</h2>'+paragraphs+'</td></tr></table></td></tr><tr><td align="center" style="padding:20px 24px;background:#eaf0ed;color:#46584e;font-size:13px">Dziękujemy za zaufanie!<br>Zespół '+escapeHtml(brand)+'</td></tr></table></td></tr></table></body></html>';
+}
+
+// Keep the previous renderer available for jobs without a persisted template version.
+function renderCustomerMail(job) {
+  const html = renderLegacyCustomerMail(job);
+  if (job.template_version !== 3) return html;
+  const lines = String(job.body || '').split(/\r?\n/);
+  const total = lines.find(line => /^Łącznie: \d+(?:[ ,.]\d+)* zł\.$/.test(line));
+  const tracking = lines.find(line => [
+    'https://inpost.pl/sledzenie-przesylek',
+    'https://www.dpd.com/pl/pl/obsluga-klienta/zarzadzaj-przesylka-dpd-polska/'
+  ].includes(line));
+  let result = html;
+  if (total) result = result.replace(escapeHtml(total), '<strong style="font-size:23px">'+escapeHtml(total)+'</strong>');
+  if (tracking && /paczka nadana/i.test(job.subject || '')) {
+    result = result.replace(escapeHtml(tracking), '<a style="display:inline-block;background:#214e40;color:#ffffff;padding:12px 18px;border-radius:6px;text-decoration:none" href="'+escapeHtml(tracking)+'">Śledź przesyłkę</a>');
+  }
+  return result;
 }
 
 async function sendCustomerMail(job, key) {
