@@ -391,6 +391,18 @@ function bindOrderMail(orderId, visible, startOpen) {
  const states = {queued:'W kolejce', sending:'Wysyłanie', retry:'Oczekuje na ponowienie',
   sent:'Przyjęta przez Resend', failed:'Wysyłka nieudana', interrupted:'Przerwana'};
  const formatDate = value => new Date(value).toLocaleString('pl-PL');
+ const feedback = new Map(), sendControls = new Map();
+ const mailErrors = {
+  mail_disabled:'Wysyłka jest niedostępna w tym wdrożeniu.',
+  origin_not_allowed:'Otwórz panel z adresu chronionego Preview.',
+  preview_not_found:'Brak podglądu tej wiadomości.',
+  database_unavailable:'Baza wiadomości jest chwilowo niedostępna.',
+  mail_status_unavailable:'Nie udało się potwierdzić wysyłki. Sprawdź historię.',
+  quota_http_401:'Resend nie zezwolił na sprawdzenie limitu.',
+  quota_http_403:'Resend nie zezwolił na sprawdzenie limitu.',
+  quota_unverified:'Nie udało się potwierdzić bezpłatnego limitu Resend.',
+  quota_exhausted:'Wyczerpano bezpłatny limit Resend.'
+ };
  let busy = false;
 
  async function send(event, action) {
@@ -401,7 +413,10 @@ function bindOrderMail(orderId, visible, startOpen) {
    cache: 'no-store',
    redirect: 'error'
   });
-  if (!response.ok) throw Object.assign(new Error('Mail request failed'), { status: response.status });
+  if (!response.ok) {
+   const result = await response.json().catch(() => null);
+   throw Object.assign(new Error('Mail request failed'), { status: response.status, code: result?.error });
+  }
  }
 
  async function update(event, action) {
@@ -409,22 +424,31 @@ function bindOrderMail(orderId, visible, startOpen) {
   busy = true;
   clearTimeout(orderMailTimer);
   refresh.disabled = true;
-  status.textContent = action ? 'Przetwarzanie wiadomości…' : 'Pobieranie wiadomości…';
-  let feedback = '';
-  try {
-   if (action) await send(event, action);
-  } catch (error) {
-   if (!visible() || sessionExpired(error)) return;
-   feedback = error.status === 404 ? 'Wysyłka jest niedostępna w tym wdrożeniu.' :
-    'Nie udało się potwierdzić wyniku. Sprawdź historię wiadomości.';
-  } finally {
-   busy = false;
-   if (visible()) refresh.disabled = false;
+  for (const {button} of sendControls.values()) button.disabled = true;
+  const control = sendControls.get(event);
+  if (control) {
+   control.button.textContent = 'Wysyłanie…';
+   control.message.textContent = 'Trwa wysyłanie wiadomości testowej.';
   }
-  if (!visible() || !panel.open) return;
-  busy = true;
-  refresh.disabled = true;
+  status.textContent = action ? 'Przetwarzanie wiadomości…' : 'Pobieranie wiadomości…';
+  let requestFailed = false;
   try {
+   if (action) {
+    feedback.delete(event);
+    try {
+     await send(event, action);
+    } catch (error) {
+     if (!visible()) return;
+     if (['unauthorized','forbidden'].includes(error.code) && sessionExpired(error)) return;
+     requestFailed = true;
+     const message = mailErrors[error.code] || (error.status === 404 ?
+      'Funkcja wysyłki jest niedostępna (404).' :
+      'Nie udało się potwierdzić wysyłki. Sprawdź historię lub spróbuj ponownie.');
+     feedback.set(event, message);
+     if (control) control.message.textContent = message;
+    }
+   }
+   if (!visible() || !panel.open) return;
    const params = {p_order_id:orderId};
    const [messages, deliveries] = await Promise.all([
     request('/rest/v1/rpc/drop_order_mail_previews','POST',params),
@@ -433,6 +457,7 @@ function bindOrderMail(orderId, visible, startOpen) {
    if (!visible() || !panel.open) return;
    const expanded = new Set([...root.querySelectorAll('details[open]')].map(item => item.dataset.event));
    root.replaceChildren();
+   sendControls.clear();
    let next;
    for (const message of messages) {
     const row = document.createElement('details');
@@ -456,6 +481,7 @@ function bindOrderMail(orderId, visible, startOpen) {
     row.append(heading,meta,sender,recipient,subject,body);
 
     if (delivery) {
+     feedback.delete(message.event);
      const info = document.createElement('p');
      info.textContent = states[delivery.status] + ' · ' + delivery.recipient + ' · ' +
       formatDate(delivery.sent_at || delivery.queued_at);
@@ -464,8 +490,9 @@ function bindOrderMail(orderId, visible, startOpen) {
       const history = document.createElement('ol');
       for (const attempt of delivery.attempts) {
        const item = document.createElement('li');
+       const error = mailErrors[attempt.error_code] || attempt.error_code;
        item.textContent = formatDate(attempt.started_at) + ' · ' + states[attempt.outcome] +
-        (attempt.error_code ? ' (' + attempt.error_code + ')' : '');
+        (error ? ' · ' + error : '');
        history.append(item);
       }
       row.append(history);
@@ -476,20 +503,33 @@ function bindOrderMail(orderId, visible, startOpen) {
      sendButton.type = 'button';
      sendButton.textContent = 'Wyślij testowo';
      sendButton.onclick = () => update(message.event, 'enqueue');
-     row.append(sendButton);
+     const sendMessage = document.createElement('p');
+     sendMessage.setAttribute('role', 'status');
+     sendMessage.textContent = feedback.get(message.event) || '';
+     sendControls.set(message.event, {button:sendButton, message:sendMessage});
+     row.append(sendButton,sendMessage);
     }
     root.append(row);
    }
-   status.textContent = feedback || (messages.length ? '' : 'Brak zapisanych wiadomości dla tego zamówienia.');
+   status.textContent = messages.length ? '' : 'Brak zapisanych wiadomości dla tego zamówienia.';
    if (next) {
-    const delay = Math.max(feedback ? 20000 : 1000, Date.parse(next.next_check_at) - Date.now());
+    const delay = Math.max(requestFailed ? 20000 : 1000, Date.parse(next.next_check_at) - Date.now());
     orderMailTimer = setTimeout(() => update(next.event, 'process'), delay);
    }
   } catch (error) {
-   if (visible() && !sessionExpired(error)) status.textContent = 'Nie udało się pobrać wiadomości.';
+   if (visible() && !sessionExpired(error)) {
+    status.textContent = 'Nie udało się pobrać wiadomości.';
+    if (control && !requestFailed) control.message.textContent = 'Sprawdź wynik przyciskiem „Odśwież wiadomości”.';
+   }
   } finally {
    busy = false;
-   if (visible()) refresh.disabled = false;
+   if (visible()) {
+    refresh.disabled = false;
+    for (const {button} of sendControls.values()) {
+     button.disabled = false;
+     button.textContent = 'Wyślij testowo';
+    }
+   }
   }
  }
  panel.ontoggle = () => panel.open ? update() : clearTimeout(orderMailTimer);

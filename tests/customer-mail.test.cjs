@@ -1,5 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
 const handler = require('../api/customer-mail');
 const { sendCustomerMail } = require('../server/customer-mail');
 
@@ -43,6 +45,11 @@ async function invoke(overrides = {}) {
   await handler(req, res);
   return [res.code, res.body];
 }
+
+test('permits the same-origin mail request under the Drop Admin content policy', () => {
+  const panel = readFileSync(join(__dirname, '../drop-admin.html'), 'utf8');
+  assert.match(panel, /connect-src 'self' https:\/\/uxyqmwhnthlgzkfgszav\.supabase\.co;/);
+});
 
 test('disables the endpoint outside the configured Preview branch', async t => {
   setup(t, { VERCEL_GIT_COMMIT_REF: 'other-preview' });
