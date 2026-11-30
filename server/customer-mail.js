@@ -15,6 +15,19 @@ function available(window) {
     Number.isSafeInteger(window.limit) && window.used < window.limit;
 }
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function renderCustomerMail(job) {
+  const brand = String(job.sender || '').split('<')[0].trim();
+  const color = brand === 'GardenPro' ? '#426b35' : '#214e40';
+  const paragraphs = String(job.body || '').split(/\n\s*\n/).map(part =>
+    '<p style="margin:0 0 18px;line-height:1.6">' + escapeHtml(part).replace(/\r?\n/g, '<br>') + '</p>'
+  ).join('');
+  return '<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#f3f5f4;font-family:Arial,sans-serif;color:#24312b"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:#ffffff;border-radius:12px;overflow:hidden"><tr><td style="background:'+color+';padding:28px;color:#ffffff;font-size:26px;font-weight:bold">'+escapeHtml(brand)+'</td></tr><tr><td style="padding:28px;font-size:16px"><h1 style="font-size:22px;line-height:1.35;margin:0 0 24px">'+escapeHtml(job.subject)+'</h1>'+paragraphs+'</td></tr><tr><td style="padding:18px 28px;background:#eaf0ed;color:#46584e;font-size:12px">Wiadomość transakcyjna · '+escapeHtml(brand)+'</td></tr></table></td></tr></table></body></html>';
+}
+
 async function sendCustomerMail(job, key) {
   let phase = 'quota';
   try {
@@ -35,7 +48,7 @@ async function sendCustomerMail(job, key) {
     const result = await providerRequest('/emails', key, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'drop-preview/' + job.id },
-      body: JSON.stringify({ from: job.sender, to: [TEST_RECIPIENT], subject: job.subject, text: job.body })
+      body: JSON.stringify({ from: job.sender, to: [TEST_RECIPIENT], subject: job.subject, text: job.body, html: renderCustomerMail(job) })
     });
     if (!result.ok) return providerFailure(result, phase);
     const { id } = await result.json();
@@ -58,4 +71,4 @@ async function providerFailure(response, phase) {
   };
 }
 
-module.exports = { sendCustomerMail, UUID };
+module.exports = { sendCustomerMail, renderCustomerMail, UUID };
