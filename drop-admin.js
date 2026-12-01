@@ -458,13 +458,14 @@ function bindOrderMail(orderId, visible, startOpen) {
    const params = {p_order_id:orderId};
    const [messages, deliveries] = await Promise.all([
     request('/rest/v1/rpc/drop_communication_previews','POST',params),
-    request('/rest/v1/rpc/drop_order_mail_history','POST',params)
+    request('/rest/v1/rpc/drop_order_mail_history_with_delivery','POST',params)
    ]);
    if (!visible() || !panel.open) return;
-   const expanded = new Set([...root.querySelectorAll('details[open]')].map(item => item.dataset.event));
+   const expanded = new Set([...root.querySelectorAll('details[data-event][open]')].map(item => item.dataset.event));
+   const previewsOpen = new Set([...root.querySelectorAll('details[data-html-preview][open]')].map(item => item.dataset.htmlPreview));
    root.replaceChildren();
    sendControls.clear();
-   let next;
+   let pending = false;
    for (const message of messages) {
     const row = document.createElement('details');
     row.open = expanded.has(message.event);
@@ -472,7 +473,8 @@ function bindOrderMail(orderId, visible, startOpen) {
     const delivery = deliveries.find(item => item.event === message.event);
     const heading = document.createElement('summary');
     heading.textContent = (window.DropMail22.events[message.event]?.[0] || message.event) +
-     (delivery ? ' · ' + states[delivery.status] : '');
+     (delivery ? ' · ' + (delivery.delivery_state === 'delivered' || delivery.delivery_state === 'failed'
+      ? window.dropMailDeliveryLabel(delivery) : states[delivery.status]) : '');
     const meta = document.createElement('p');
     meta.textContent = 'Zapisano w trybie testowym · ' + formatDate(message.created_at);
     const sender = document.createElement('p');
@@ -489,6 +491,7 @@ function bindOrderMail(orderId, visible, startOpen) {
     if (content) {
      const preview = document.createElement('details'), label = document.createElement('summary');
      label.textContent = 'Podgląd HTML 2.2';
+     preview.dataset.htmlPreview = message.event;
      const frame = document.createElement('iframe');
      frame.className = 'mail-preview-frame';
      frame.title = 'Podgląd wiadomości';
@@ -498,6 +501,7 @@ function bindOrderMail(orderId, visible, startOpen) {
       if (preview.open && !frame.hasAttribute('srcdoc')) window.showDropMailPreview(frame,message.template_data);
      };
      preview.append(label,frame);
+     preview.open = previewsOpen.has(message.event);
      row.append(preview);
     }
 
@@ -506,6 +510,13 @@ function bindOrderMail(orderId, visible, startOpen) {
      info.textContent = states[delivery.status] + ' · ' + delivery.recipient + ' · ' +
       formatDate(delivery.sent_at || delivery.queued_at);
      row.append(info);
+     if(delivery.status === 'sent') {
+      const deliveryInfo = document.createElement('p');
+      deliveryInfo.textContent = window.dropMailDeliveryLabel(delivery) +
+       (delivery.delivered_at ? ' · ' + formatDate(delivery.delivered_at) : '') +
+       (delivery.delivery_state === 'failed' && delivery.delivery_event ? ' · ' + delivery.delivery_event : '');
+      row.append(deliveryInfo);
+     }
      if (delivery.attempts.length) {
       const history = document.createElement('ol');
       for (const attempt of delivery.attempts) {
@@ -517,11 +528,9 @@ function bindOrderMail(orderId, visible, startOpen) {
       }
       row.append(history);
      }
-     if (delivery.next_check_at && (!next || delivery.next_check_at < next.next_check_at)) next = delivery;
+     if (delivery.next_check_at || delivery.delivery_state === 'pending') pending = true;
     }
-    const canRetry = delivery?.status === 'failed' && delivery.attempts.length > 0 &&
-     delivery.attempts.length < 4 && delivery.attempts.every(attempt =>
-      ['failed','retry'].includes(attempt.outcome) && attempt.error_code?.startsWith('quota_'));
+    const canRetry = delivery?.can_retry === true;
     if (!delivery || canRetry) {
      const sendButton = document.createElement('button');
      const label = canRetry ? 'Ponów wysyłkę testową' : 'Wyślij testowo';
@@ -537,10 +546,7 @@ function bindOrderMail(orderId, visible, startOpen) {
     root.append(row);
    }
    status.textContent = messages.length ? '' : 'Brak zapisanych wiadomości dla tego zamówienia.';
-   if (next) {
-    const delay = Math.max(requestFailed ? 20000 : 1000, Date.parse(next.next_check_at) - Date.now());
-    orderMailTimer = setTimeout(() => update(next.event, 'process'), delay);
-   }
+   if (pending) orderMailTimer = setTimeout(() => update(),20000);
   } catch (error) {
    if (visible() && !sessionExpired(error)) {
     status.textContent = 'Nie udało się pobrać wiadomości.';

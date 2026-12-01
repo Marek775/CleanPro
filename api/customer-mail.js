@@ -1,4 +1,5 @@
-const { sendCustomerMail, UUID } = require('../server/customer-mail');
+const { UUID } = require('../server/customer-mail');
+const { deliverClaimedMail } = require('../server/customer-mail-worker');
 
 const { events } = require('../drop-mail-22');
 const EVENTS = new Set(Object.keys(events));
@@ -84,17 +85,8 @@ module.exports = async function customerMail(req, res) {
     stage = 'claim';
     const [job] = await rpc(url, 'drop_claim_customer_mail_v22', service, { ...scope, p_sender_address: sender });
     if (!job) return res.status(200).json({ processed: false });
-    const result = await sendCustomerMail(job, resendKey, async content => {
-      const frozen = await rpc(url, 'drop_freeze_customer_mail_v22', service, {
-        p_id:job.id, p_attempt:job.attempt, p_subject:content.subject, p_body:content.text, p_html:content.html
-      });
-      if (!frozen) throw new Error('Queue lease lost before rendering');
-    });
     stage = 'finish';
-    const recorded = await rpc(url, 'drop_finish_customer_mail', service, {
-      p_id: job.id, p_attempt: job.attempt, p_provider_id: result.id ?? null,
-      p_retry: result.retry ?? false, p_error_code: result.error ?? null, p_retry_after: result.retryAfter ?? 0
-    });
+    const recorded = await deliverClaimedMail(job,resendKey,(name,body) => rpc(url,name,service,body));
     return res.status(200).json({ processed: recorded });
   } catch (error) {
     console.warn('Preview mail queue unavailable', stage, error.status ?? 'network');

@@ -171,10 +171,9 @@ Migracja nadaje istniejącym zamówieniom krótkie numery bez ponownego
 tworzenia wiadomości. Status dostawy pobraniowej jest niezależny od
 statusu płatności.
 
-Zdarzenie i nowy wpis kolejki powstają w tej samej transakcji. Zalogowany,
-widoczny panel Preview pobiera gotowe wpisy i obsługuje ponowienia.
-Przy zamkniętym panelu wpisy oczekują w Supabase. Operacje nie wymagają
-harmonogramu ani dodatkowej usługi. Nadal obowiązują autoryzacja administratora,
+Zdarzenie i nowy wpis kolejki powstają w tej samej transakcji. Proces opisany
+poniżej przetwarza gotowe wpisy i ponawia błędy przejściowe przy zamkniętym
+panelu. Nadal obowiązują autoryzacja administratora dla ręcznych akcji,
 blokada odbiorcy i sprawdzenie bezpłatnego limitu Resend.
 
 Wersje HTML 2.0 i 2.1 pozostają dostępne dla zapisanych wpisów. HTML 2.2
@@ -182,3 +181,29 @@ zapisuje dane z chwili zdarzenia, a przed pierwszą próbą utrwala temat,
 tekst i HTML. Zmiana konfiguracji sklepu oraz retry nie zmieniają zapisanej
 treści. Testy znajdują się w `supabase/tests/communication_22.sql`
 oraz `tests/customer-mail.test.cjs`.
+
+### Automatyczna kolejka Preview przy zamkniętym panelu
+
+W dedykowanym projekcie testowym Supabase zadanie `drop-preview-mail-worker`
+sprawdza kolejkę co minutę. Gdy wiadomość jest gotowa lub wymaga sprawdzenia
+dostarczenia, wywołuje Edge Function przez HTTPS. Tryb wysyłki automatycznej
+jest odczytywany z ustawień konkretnego sklepu. Odznaczenie zdarzenia wstrzymuje
+jego automatyczne wpisy oczekujące. Włączenie nie odtwarza pominiętych zdarzeń.
+
+Build chronionej gałęzi Preview synchronizuje istniejący `RESEND_API_KEY`
+z zaszyfrowanym Vault w testowym Supabase. Edge Function uwierzytelnia wywołanie
+osobnym losowym tokenem z Vault. Cron używa bezpośredniego HTTPS, aby token
+nie był zapisywany w tabeli żądań. Przy rotacji klucza przebuduj Preview.
+Produkcja oraz pozostałe gałęzie nie uruchamiają synchronizacji.
+
+Nieudane próby mają odstępy. Po wyczerpaniu automatycznych prób panel pozwala
+na ręczne ponowienie tylko wtedy, gdy jest bezpieczne. Każdy retry zachowuje
+identyfikator Resend, nadawcę, wersję, temat i utrwaloną treść. Wpis już przyjęty
+przez Resend nie jest ponawiany. Status „Dostarczona” wymaga zdarzenia
+`delivered` z API Resend. Jeśli w ciągu 24 godzin brakuje potwierdzenia, panel
+pokazuje nieznany stan. Starsze wpisy zachowują historię przyjęcia.
+Alerty błędów i opóźnionej kolejki są widoczne w Drop Admin.
+
+Testy kolejki to `supabase/tests/mail_background.sql` i
+`tests/mail-background.test.cjs`. Integracja i scenariusze płatności oraz
+zwrotów pozostają do weryfikacji po wyborze docelowego operatora.

@@ -1,4 +1,8 @@
-const mail22 = require('../drop-mail-22');
+(function (root, build) {
+  if (typeof module === 'object' && module.exports) module.exports = build(require('../drop-mail-22'));
+  else root.DropCustomerMail = build(root.DropMail22);
+})(globalThis, function (mail22) {
+'use strict';
 const TEST_RECIPIENT = 'akcesoriapro@gmail.com';
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -107,4 +111,18 @@ async function providerFailure(response, phase) {
   };
 }
 
-module.exports = { sendCustomerMail, renderCustomerMail, UUID };
+async function readDeliveryEvent(providerId, key) {
+  if (!UUID.test(providerId)) return null;
+  try {
+    const response = await providerRequest('/emails/' + providerId,key);
+    if (!response.ok) return null;
+    const { last_event: event } = await response.json();
+    return ['sent','queued','scheduled','delivered','delivery_delayed','bounced','failed',
+      'complained','suppressed','opened','clicked','canceled'].includes(event) ? event : null;
+  } catch {
+    return null;
+  }
+}
+
+return { sendCustomerMail, renderCustomerMail, readDeliveryEvent, UUID };
+});

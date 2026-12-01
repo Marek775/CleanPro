@@ -43,7 +43,33 @@
     return '';
   }
 
+  // The official InPost partner download page links to this PNG.
+  const carrierLogos = {inpost:'https://inpost.pl/sites/default/files/InPost_logotype_2026_white.png'};
+
+  function nextSteps(payload, trackingPage) {
+    const awaitingCod = payload.method === 'cod' && payload.payment === 'pending';
+    switch (payload.event) {
+      case 'order_recorded':
+        if (awaitingCod) return 'Przygotujemy przesyłkę. Zapłacisz przy odbiorze. Gdy paczka wyruszy, prześlemy dane do śledzenia.';
+        if (payload.payment === 'paid') return 'Płatność jest potwierdzona. Przygotujemy przesyłkę i damy znać po nadaniu.';
+        return 'Przygotujemy przesyłkę po potwierdzeniu płatności. Gdy paczka wyruszy, prześlemy dane do śledzenia.';
+      case 'shipment_dispatched':
+        return (trackingPage ? 'Status sprawdzisz za pomocą przycisku śledzenia.' : 'Sprawdź status przesyłki u przewoźnika, używając numeru śledzenia.') +
+          (awaitingCod ? ' Przy odbiorze zapłacisz ' + amount(payload.total) + '.' : '');
+      case 'order_delivered':
+        return 'Dziękujemy za zakupy! Sprawdź zawartość przesyłki. Jeśli coś się nie zgadza, napisz do nas.' +
+          (awaitingCod ? ' Płatność przy odbiorze nadal oczekuje na potwierdzenie rozliczenia.' : '');
+      case 'order_cancelled':
+        if (payload.payment === 'paid') return 'Płatność za zamówienie została pobrana. Gdy zwrot zostanie potwierdzony, otrzymasz osobną wiadomość.';
+        if (payload.payment === 'refunded') return 'Zwrot pobranej płatności został już potwierdzony. Nie musisz podejmować dodatkowych działań.';
+        return 'Płatność nie jest wymagana. Nie musisz podejmować żadnych dodatkowych działań.';
+      default:
+        return events[payload.event][2];
+    }
+  }
+
   function render(payload) {
+    const revised = payload.render_revision === 2;
     const event = events[payload.event];
     if (!Array.isArray(event)) throw new Error('Unsupported mail event');
     const brand = payload.brand || {};
@@ -67,9 +93,15 @@
     const tracking = payload.event === 'shipment_dispatched' && payload.tracking;
     const carrier = String(payload.carrier ?? '').trim().toLowerCase();
     const trackingPage = tracking && Object.hasOwn(trackingPages, carrier) && trackingPages[carrier];
-    const costs = [
-      ['Produkty', payload.subtotal], ['Dostawa', payload.shipping], ['Opłata za płatność', payload.fee],
-      ['Rabat', payload.discount == null ? null : -payload.discount], ['Razem', payload.total]
+    const delivered = payload.event === 'order_delivered';
+    const awaitingCod = payload.method === 'cod' && payload.payment === 'pending';
+    const next = revised ? nextSteps(payload,trackingPage) : event[2];
+    const carrierLogo = revised && tracking && Object.hasOwn(carrierLogos,carrier) ? carrierLogos[carrier] : '';
+    const costs = revised && delivered ? [['Razem',payload.total]] : [
+      ['Produkty', payload.subtotal], ['Dostawa', payload.shipping],
+      [revised && payload.method === 'cod' ? 'Opłata za pobranie' : 'Opłata za płatność', payload.fee],
+      ...(!revised || payload.discount !== 0 ? [['Rabat', payload.discount == null ? null : -payload.discount]] : []),
+      ['Razem', payload.total]
     ];
     if (payload.event === 'payment_refunded') costs.push(['Kwota zwrotu', payload.total]);
     const contacts = [
@@ -80,15 +112,27 @@
     const imageStyle = 'display:block;border:0;border-radius:6px;max-width:100%;height:auto;';
     const rows = items.map(item => {
       const image = https(Object.hasOwn(images, item.sku) ? images[item.sku] : '');
+      if (revised) {
+        const rule = 'border-bottom:1px solid #e3e9e6;';
+        return '<tr><td width="64" valign="middle" style="' + rule + 'padding:8px 8px 8px 0">' +
+          (image ? '<img src="' + escape(image) + '" width="56" alt="" style="' + imageStyle + '">' : '') +
+          '</td><td valign="middle" style="' + rule + 'padding:8px 3px"><strong>' + escape(item.name) +
+          '</strong><br>' + escape(item.quantity) + ' × ' + escape(amount(item.unit)) +
+          '</td><td align="right" valign="middle" style="' + rule + 'white-space:nowrap;padding-left:8px">' +
+          escape(amount(item.quantity * item.unit)) + '</td></tr>';
+      }
       return '<tr><td style="padding:10px 0;border-bottom:1px solid #e3e9e6">' +
         (image ? '<img src="' + escape(image) + '" width="64" alt="' + escape(item.name) + '" style="' + imageStyle + 'margin-bottom:6px">' : '') +
         '<strong>' + escape(item.name) + '</strong><br>' + escape(item.quantity) + ' × ' + escape(amount(item.unit)) +
         '</td><td align="right" style="border-bottom:1px solid #e3e9e6;padding-left:8px;white-space:nowrap">' +
         escape(amount(item.quantity * item.unit)) + '</td></tr>';
     }).join('');
-    const totals = costs.map(([label, value], index) =>
-      '<tr><td style="padding:6px 0;' + (index >= 4 ? 'font-weight:bold' : '') + '">' + escape(label) +
-      '</td><td align="right" style="' + (index >= 4 ? 'font-weight:bold' : '') + '">' + escape(amount(value)) + '</td></tr>').join('');
+    const totals = costs.map(([label, value], index) => {
+      const emphasize = revised ? label === 'Razem' : index >= 4;
+      const style = emphasize ? (revised ? 'font-weight:bold;font-size:21px;border-top:1px solid #b2c4ba;' : 'font-weight:bold') : '';
+      return '<tr><td style="padding:6px 0;' + style + '">' + escape(label) +
+        '</td><td align="right" style="' + style + '">' + escape(amount(value)) + '</td></tr>';
+    }).join('');
     const [icon,dateLabel,intro] = visuals[payload.event];
     const occurred = Date.parse(payload.occurred_at);
     const occurredText = Number.isFinite(occurred) ? date.format(occurred) : '';
@@ -99,8 +143,8 @@
     const trackLabel = trackingPage ? 'Śledź przesyłkę' : '';
     const review = payload.event === 'order_delivered' && https(brand.review);
     const support = payload.event === 'order_delivered' && (email ? 'mailto:' + email : website);
-    const action = trackingPage || review || support;
-    const actionLabel = trackLabel || (review ? 'Oceń zakupy' : 'Skontaktuj się z nami');
+    const action = trackingPage || (revised ? support || review : review || support);
+    const actionLabel = trackLabel || (action === review ? 'Oceń zakupy' : 'Skontaktuj się z nami');
     const summaryLines = [
       ['Numer zamówienia', number],
       ...(occurredText ? [[dateLabel,occurredText]] : []),
@@ -112,11 +156,11 @@
       ['Przyjęte',true,'✓'], ['Płatność',payload.payment === 'paid','▤'],
       ['Wysyłka',shipped,'➜'], ['Dostawa',payload.fulfillment === 'delivered','✓']
     ];
-    const stepCells = stages.map(([label,active,mark]) => '<td class="step-cell" align="center" width="25%" style="padding:6px 1px;color:' +
+    const stepCells = stages.map(([label,active,mark],index) => '<td class="step-cell" align="center" width="25%" style="padding:6px 1px;color:' +
       (active ? color : '#58635e') + '"><span class="step" style="display:inline-block;width:25px;height:25px;line-height:25px;border:1px solid ' +
       (active ? color : '#bfcac4') + ';border-radius:50%;background:' + (active ? color : '#f3f5f4') +
       ';color:' + (active ? onColor : '#58635e') + '">' + (active ? '✓' : mark) +
-      '</span><br><span style="font-size:11px">' + escape(label) + '<br>' + (active ? 'Zakończono' : 'Oczekuje') +
+      '</span><br><span style="font-size:11px">' + escape(label) + '<br>' + (active ? 'Zakończono' : revised && awaitingCod && index === 1 ? 'Przy odbiorze' : 'Oczekuje') +
       '</span></td>').join('');
     const segments = stages.map(([,active]) => '<td width="25%" height="3" bgcolor="' +
       (active ? color : '#dfe7e2') + '" style="height:3px;font-size:0">&nbsp;</td>').join('');
@@ -143,14 +187,16 @@
       escape(icon) + '</span></p><h1 align="center" style="font-size:24px;line-height:1.2;margin:5px 0">' +
       escape(event[1]) + '</h1><p align="center" style="margin:5px 0 16px">' + escape(intro) + '</p>' +
       '<table class="soft" aria-label="Dane zdarzenia" width="100%" cellspacing="0" style="background:#f3f5f4;border-radius:7px;padding:8px;font-size:13px">' +
-      summaryLines + '</table>' + stepBar + actionButton +
+      summaryLines + '</table>' +
+      (carrierLogo ? '<p align="center" style="margin:8px 0"><img width="100" alt="InPost" src="' + carrierLogo +
+       '" style="width:100px;height:auto"></p>' : '') + stepBar + (revised && delivered ? '' : actionButton) +
       (productTable ? '<h2 style="font-size:17px">Zamówione produkty</h2><table aria-label="Pozycje" width="100%" cellspacing="0">' + rows + '</table>' : '') +
       '<h2 style="font-size:17px">Rozliczenie zamówienia</h2><table aria-label="Koszty" width="100%" cellspacing="0" style="font-size:14px">' +
       totals + '</table><p style="font-size:13px"><strong>Status płatności:</strong> ' +
       escape(payment + (method ? ' · ' + method : '')) + '</p>' +
       '<div class="notice" style="background:' + (cancelled ? '#fcecea' : accent) + ';padding:11px 14px;margin-top:16px;border-radius:8px">' +
       '<h2 style="font-size:16px;margin:0 0 4px"><span aria-hidden="true">ⓘ</span> Co dalej?</h2>' +
-      '<p style="margin:0">' + escape(event[2]) + '</p></div></td></tr><tr><td align="center" style="padding:12px 18px;font-size:12px;border-top:1px solid #dfe7e2">' +
+      '<p style="margin:0">' + escape(next) + '</p></div>' + (revised && delivered ? actionButton : '') + '</td></tr><tr><td align="center" style="padding:12px 18px;font-size:12px;border-top:1px solid #dfe7e2">' +
       (contacts.length ? '<strong>Masz pytania? Skontaktuj się z nami.</strong><br>' + contacts.join(' · ') + '<br>' : '') +
       'Zespół ' + escape(name) + '</td></tr></table></td></tr></table></body></html>';
     const text = [
@@ -158,8 +204,9 @@
       ...(occurredText ? [dateLabel + ': ' + occurredText] : []),
       'Status płatności: ' + payment + (method ? ' · ' + method : ''),
       ...(tracking ? ['Przewoźnik: ' + (payload.carrier || ''), 'Numer śledzenia: ' + tracking, trackingPage] : []),
-      '', 'Rozliczenie zamówienia', ...items.map(item => item.name + ' × ' + item.quantity + ' — ' + amount(item.quantity * item.unit)),
-      ...costs.map(([label, value]) => label + ': ' + amount(value)), ...(review ? ['Oceń zakupy: ' + review] : []), '', 'Co dalej?', event[2],
+      '', 'Rozliczenie zamówienia', ...((revised && delivered ? [] : items).map(item => item.name + ' × ' + item.quantity + ' — ' + amount(item.quantity * item.unit))),
+      ...costs.map(([label, value]) => label + ': ' + amount(value)), ...(review && !revised ? ['Oceń zakupy: ' + review] : []), '', 'Co dalej?', next,
+      ...(revised && delivered && action ? [actionLabel + ': ' + action] : []),
       '', 'Zespół ' + name, email, telephone, website
     ].filter(line => line !== false && line != null).join('\n').trimEnd();
     return {subject, text, html};

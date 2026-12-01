@@ -43,7 +43,9 @@ details summary{cursor:pointer;font-weight:700}
 </div>
 <p id="queueMessage" role="status"></p>
 <div id="queueGroups"></div>
-</div><div class="kpis"><div class="kpi">Zamówienia<strong id="kpiCount">0</strong></div><div class="kpi">Wartość bez anulowanych<strong id="kpiValue">0 zł</strong></div><div class="kpi">Opłacone bez anulowanych<strong id="kpiPaid">0 zł</strong></div><div class="kpi">Nowe<strong id="kpiNew">0</strong></div></div><div class="filters"><label>Sklep<select id="storeFilter"><option value="">Wszystkie</option></select></label><label>Realizacja<select id="statusFilter"><option value="">Wszystkie</option><option value="new">Nowe</option><option value="processing">W realizacji</option><option value="shipped">Wysłane</option><option value="delivered">Dostarczone</option><option value="cancelled">Anulowane</option></select></label><label>Numer zamówienia<input id="searchOrder" type="search" placeholder="np. CP-000001 lub UUID" maxlength="36"></label></div><h2>Zamówienia</h2><button id="refresh">Odśwież</button> <button id="logout">Wyloguj</button><p id="summary" role="status"></p><div class="scroll"><table><thead><tr><th>Numer zamówienia</th><th>Sklep</th><th>Data</th><th>Wartość</th><th>Płatność</th><th>Realizacja</th><th>Akcje</th></tr></thead><tbody id="rows"></tbody></table></div><p><button id="previousPage" type="button">Poprzednia</button> <button id="nextPage" type="button">Następna</button></p><details id="communication">
+</div><div class="kpis"><div class="kpi">Zamówienia<strong id="kpiCount">0</strong></div><div class="kpi">Wartość bez anulowanych<strong id="kpiValue">0 zł</strong></div><div class="kpi">Opłacone bez anulowanych<strong id="kpiPaid">0 zł</strong></div><div class="kpi">Nowe<strong id="kpiNew">0</strong></div></div><div class="filters"><label>Sklep<select id="storeFilter"><option value="">Wszystkie</option></select></label><label>Realizacja<select id="statusFilter"><option value="">Wszystkie</option><option value="new">Nowe</option><option value="processing">W realizacji</option><option value="shipped">Wysłane</option><option value="delivered">Dostarczone</option><option value="cancelled">Anulowane</option></select></label><label>Numer zamówienia<input id="searchOrder" type="search" placeholder="np. CP-000001 lub UUID" maxlength="36"></label></div><h2>Zamówienia</h2><button id="refresh">Odśwież</button> <button id="logout">Wyloguj</button><p id="summary" role="status"></p><div class="scroll"><table><thead><tr><th>Numer zamówienia</th><th>Sklep</th><th>Data</th><th>Wartość</th><th>Płatność</th><th>Realizacja</th><th>Akcje</th></tr></thead><tbody id="rows"></tbody></table></div><p><button id="previousPage" type="button">Poprzednia</button> <button id="nextPage" type="button">Następna</button></p><p id="communicationAlert" role="status" hidden></p>
+<button id="communicationErrors" type="button" hidden>Pokaż błędy wysyłek</button>
+<details id="communication">
 <summary>Komunikacja</summary>
 <div class="communication-head"><h2>Komunikacja <small>HTML 2.2</small></h2>
 <label>Sklep<select id="communicationStore"></select></label></div>
@@ -82,18 +84,25 @@ details summary{cursor:pointer;font-weight:700}
 <button type="submit">Zapisz ustawienia sklepu</button>
 </div></div>
 <div data-communication-view="automatic" hidden class="communication-card"><h3>Automatyczne zdarzenia</h3>
-<p>Nowe zdarzenia trafiają do kolejki dla tego sklepu. W Preview wszystkie wiadomości trafiają na akcesoriapro@gmail.com, a kolejkę obsługuje zalogowany panel.</p>
+<p>Nowe zdarzenia trafiają do kolejki dla tego sklepu. W Preview wszystkie wiadomości trafiają na akcesoriapro@gmail.com, a kolejka jest obsługiwana również przy zamkniętym panelu.</p>
 <fieldset id="communicationEvents"><legend>Włącz automatyczną wysyłkę</legend></fieldset>
 <button type="submit">Zapisz automatyzację</button></div>
 </form>
 <div data-communication-view="history" hidden><h3>Historia wysyłek sklepu</h3>
-<button id="communicationRefresh" type="button">Odśwież historię</button>
+<div class="filters">
+<label>Rodzaj zdarzenia<select id="communicationEventFilter"><option value="">Wszystkie zdarzenia</option></select></label>
+<label>Stan<select id="communicationStatusFilter">
+<option value="">Wszystkie stany</option><option value="queued">W kolejce</option>
+<option value="retry">Oczekujące na ponowienie</option><option value="sent">Przyjęte przez Resend</option>
+<option value="delivered">Dostarczone</option><option value="errors">Błędy wysyłki lub dostarczenia</option>
+</select></label>
+<button id="communicationRefresh" type="button">Odśwież historię</button></div>
 <p id="communicationEmpty" hidden>Brak wysyłek dla tego sklepu.</p>
 <div class="scroll"><table><thead><tr><th>Zamówienie</th><th>Wiadomość</th><th>Status</th><th>Odbiorca</th>
-<th>Data</th><th>Próby</th><th>Ostatni błąd</th><th>HTML</th><th>Akcje</th></tr></thead><tbody id="communicationHistory"></tbody></table></div>
+<th>Data</th><th>Dostarczenie</th><th>Próby</th><th>Ostatni błąd</th><th>HTML</th><th>Akcje</th></tr></thead><tbody id="communicationHistory"></tbody></table></div>
 </div>
 <div data-communication-view="stats" hidden><h3>Statystyki wysyłek</h3><div id="communicationStats" class="kpis"></div>
-<div class="scroll"><table><thead><tr><th>Wiadomość</th><th>Razem</th><th>W kolejce</th><th>Przyjęte</th><th>Błędy</th></tr></thead>
+<div class="scroll"><table><thead><tr><th>Wiadomość</th><th>Razem</th><th>W kolejce</th><th>Przyjęte</th><th>Dostarczone</th><th>Błędy wysyłki</th><th>Błędy dostarczenia</th></tr></thead>
 <tbody id="communicationStatsRows"></tbody></table></div></div>
 </details>
 </section>

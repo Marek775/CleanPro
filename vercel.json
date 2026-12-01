@@ -1,0 +1,3 @@
+{
+  "buildCommand": "node scripts/configure-preview-mail-worker.cjs"
+}
