@@ -1,4 +1,17 @@
-// Runs on the designated Vercel Preview branch. The credential never enters the build output.
+const { cpSync, copyFileSync, mkdirSync, readdirSync } = require('node:fs');
+const { extname, join } = require('node:path');
+
+// The credential never enters the build output.
+function stageStaticSite(root = '.') {
+  const output = join(root,'public');
+  mkdirSync(output,{recursive:true});
+  for (const entry of readdirSync(root,{withFileTypes:true})) {
+    if (entry.isFile() && ['.html','.js','.css','.png'].includes(extname(entry.name))) {
+      copyFileSync(join(root,entry.name),join(output,entry.name));
+    }
+  }
+  cpSync(join(root,'assets'),join(output,'assets'),{recursive:true});
+}
 async function configure(env, fetcher) {
   if (env.VERCEL_ENV !== 'preview' || env.VERCEL_GIT_COMMIT_REF !== 'staging/cleanpro-order-integration') return false;
   const base = 'https://uxyqmwhnthlgzkfgszav.supabase.co';
@@ -18,6 +31,7 @@ async function configure(env, fetcher) {
 }
 
 if (require.main === module) configure(process.env,fetch).then(updated => {
+  stageStaticSite();
   if (updated) console.log('Preview mail worker configured');
 }).catch(() => {
   console.error('Unable to configure the dedicated Preview mail worker');
