@@ -38,9 +38,26 @@ function sessionExpired(error) {
 
 const queue = window.createDropAdminQueue({ request, storeName, openOrder, sessionExpired, shippingBlockerText });
 const communication = window.createDropCommunication({request, sendMail:sendOrderMail, openOrder, sessionExpired});
+const finance = window.createDropFinance({request,storeName,sessionExpired,openOrder});
 const operations = window.createDropAdminOperations({
- request, money, labels, sessionExpired, onCaseChanged: queue.refresh
+ request, labels, sessionExpired, onCaseChanged: queue.refresh, openFinance
 });
+
+function openFinance(store) {
+ if (!token) return;
+ $('panel').hidden = true;
+ $('salesNav').removeAttribute('aria-current');
+ $('financeNav').setAttribute('aria-current','page');
+ finance.open(store);
+ $('financeHeading').focus();
+}
+
+function showSales() {
+ finance.close();
+ $('financeNav').removeAttribute('aria-current');
+ $('salesNav').setAttribute('aria-current','page');
+ $('panel').hidden = false;
+}
 
 function clear() {
  clearRecipient();
@@ -58,6 +75,8 @@ function clear() {
  operations.clear();
  queue.clear();
  communication.clear();
+ finance.clear();
+ $('adminNavigation').hidden = true;
  $('panel').hidden = true;
  $('login').hidden = false;
  $('password').value = '';
@@ -75,6 +94,7 @@ async function loadStores() {
   ...stores.map(store => new Option(store.name,store.id)));
  operations.setStores(stores);
  communication.setStores(stores);
+ finance.setStores(stores);
  queue.setStores(stores);
 }
 
@@ -644,6 +664,7 @@ async function details(order, feedback = '') {
  };
  if (!dialog.open) dialog.showModal();
  bindOrderMail(order.id,visible,mailWasOpen);
+ finance.mountOrder(order,visible);
 
  let blockers;
  try {
@@ -804,7 +825,8 @@ $('form').addEventListener('submit',async event => {
   await Promise.all([loadStores(),load()]);
   if (session !== generation) return;
   $('login').hidden = true;
-  $('panel').hidden = false;
+  $('adminNavigation').hidden = false;
+  showSales();
   communication.start();
   msg('Zalogowano. Sesja nie jest zapisywana w przeglądarce.');
  } catch (error) {
@@ -830,5 +852,8 @@ $('refresh').onclick = () => {
  operations.refresh();
  queue.refresh();
 };
+$('financeNav').onclick=()=>openFinance();
+$('salesNav').onclick=showSales;
+$('financeLogout').onclick=()=>$('logout').click();
 $('logout').onclick=async()=>{const old=token;clear();msg('Wylogowano lokalnie.');try{if(old)await request('/auth/v1/logout?scope=local','POST',undefined,old)}catch{}};
 })();

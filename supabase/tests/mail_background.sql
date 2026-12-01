@@ -70,6 +70,9 @@ reset role;
 update drop_private.customer_mail_queue set next_attempt_at=now()+interval '1 day'
  where order_id not in (current_setting('drop.bg_clean')::uuid,current_setting('drop.bg_garden')::uuid)
  and status in ('queued','retry');
+update drop_private.customer_mail_queue set next_delivery_check_at=now()+interval '1 day'
+ where order_id not in (current_setting('drop.bg_clean')::uuid,current_setting('drop.bg_garden')::uuid)
+ and delivery_state='pending';
 select set_config('drop.bg_automatic',to_jsonb(automatic)::text,true)
  from drop_private.store_communication where store_id='cleanpro';
 update drop_private.store_communication set automatic='{}' where store_id='cleanpro';

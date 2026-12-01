@@ -222,3 +222,59 @@ Alerty błędów i opóźnionej kolejki są widoczne w Drop Admin.
 Testy kolejki to `supabase/tests/mail_background.sql` i
 `tests/mail-background.test.cjs`. Integracja i scenariusze płatności oraz
 zwrotów pozostają do weryfikacji po wyborze docelowego operatora.
+
+### Centrum finansowe w Preview
+
+Osobna pozycja w nawigacji panelu prowadzi do podsumowania, rentowności
+zamówień, produktów i sklepów, marketingu, rejestru oraz konfiguracji.
+Rozliczenie jest też w szczegółach zamówienia. Moduł korzysta z istniejącego
+rejestru pozycji finansowych i dedykowanej bazy Preview.
+
+- Przychód i koszty bezpośrednie raportujemy dla zamówień z wybranego okresu.
+  Przepływy pieniężne, wydatki kampanii i koszty wspólne są filtrowane według
+  daty operacji w rejestrze. Daty są liczone w strefie Europe/Warsaw.
+- Sklep ustala rozpoznanie przychodu po pełnym odnotowanym wpływie, nadaniu
+  albo dostarczeniu. Wartość zamówienia brutto, potwierdzone wpływy i zwroty
+  są niezależnymi miarami. Zmiana statusu płatności bez wpisu wpływu pozostawia
+  brak w rozliczeniu. Pozycje wpływu i zwrotu są wyłącznie ewidencyjne.
+- Podane stawki VAT służą do wyliczenia części podatku z kwoty brutto.
+  Można wprowadzić dokładną wartość VAT zamówienia. Przy zwrocie VAT
+  sprzedaży jest proporcjonalny do skorygowanej kwoty brutto. Ewidencja i
+  porównania korzystają z PLN zgodnie z walutą istniejącego checkoutu.
+- Cena SKU zapisana przy dodaniu pozycji do zamówienia jest historyczna.
+  Starsze zamówienia można uzupełnić, a korekty zapisują poprzedni koszt,
+  uzasadnienie i administratora. Zakupy magazynowe pozostają w rejestrze.
+  Koszt zużytego towaru trafia do wyniku przez koszt konkretnego zamówienia.
+- Brak danych, koszt szacowany i nieważne sprawdzenie rozliczenia blokują
+  potwierdzony wynik zamówienia. Zmiana kosztu wymaga ponownego sprawdzenia.
+  Wynik operacyjny jest wstępny i oparty na kosztach wspólnych wpisanych do
+  rejestru, przed podatkiem dochodowym. Dostawa, pakowanie, prowizje, reklama
+  i reklamacje są kosztami zmiennymi również przy zapisie na poziomie sklepu.
+  Abonamenty i inne koszty wspólne obciążają wynik operacyjny.
+  Filtry SKU lub statusu nie przypisują
+  całych kosztów wspólnych do podzbioru zamówień.
+- Rentowność wariantu jest liczona per SKU i sklep. Przychód oraz koszty
+  wspólne zamówienia dzielimy wg wartości pozycji przed rabatem. Koszt
+  towaru pochodzi z konkretnej pozycji. Łączna pozycja kosztu towaru
+  bez rozbicia per SKU pozwala rozliczyć zamówienie.
+- Kampanie łączymy po nazwie w obrębie sklepu. CPA i ROAS odnoszą się do
+  przypisanych zamówień z rozpoznanym przychodem netto. Opcjonalna
+  alokacja budżetu wg przychodu wykorzystuje ten sam budżet niezależnie
+  od filtrów zamówień. W wyniku sklepu budżet jest odejmowany jednokrotnie.
+- Import CSV jest atomowy dla 1–200 wierszy. Użyj wzoru z panelu. Dla kosztu
+  wymagana jest jawna kwota VAT, w tym 0, gdy dotyczy. Wpisy powiązane z
+  zamówieniem wymagają UUID zamówienia. Przy jednym imporcie zaksięguj wpływ
+  przed odnotowanym zwrotem. Ponowny import tej samej referencji i treści
+  jest bezpieczny. Wycofanie wymaga uzasadnienia i zostawia wpis w historii.
+- Przyszłe integracje powinny zapisywać pozycje w tym samym rejestrze z
+  referencją źródłową, typem, datą, sklepem i opcjonalnym UUID zamówienia.
+  Kwota i referencja wraz z zakresem sklepu tworzą podstawę uzgodnienia
+  i ochrony przed duplikatami. Dostęp integracji wymaga osobnego zakresu
+  uprawnień. Moduł obecnie obsługuje wpisy ręczne i CSV.
+
+Testy obliczeń i RLS są w `supabase/tests/finance_center.sql`. Testy CSV
+uruchamia `node --test tests/drop-finance.test.cjs`. Test responsywności
+i formularzy korzysta z lokalnego Playwrighta i symulowanego API.
+Uruchom `node tests/browser/drop-finance.cjs` z katalogu repozytorium.
+Ścieżki lokalnego Playwrighta i Chromium można wskazać przez
+`DROP_PLAYWRIGHT_MODULE` oraz `DROP_CHROMIUM_PATH`.

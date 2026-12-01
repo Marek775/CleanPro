@@ -10,8 +10,6 @@
  const date = value => new Date(value).toLocaleString('pl-PL');
  const caseLabels = {open:'Zgłoszona',review:'W trakcie rozpatrywania',accepted:'Uznana',rejected:'Odrzucona',closed:'Zamknięta'};
  const caseKinds = {return:'Zwrot',complaint:'Reklamacja'};
- const financeKinds = {product:'Towar',delivery:'Dostawa',payment_fee:'Opłata płatnicza',advertising:'Reklama',
-  other:'Inny koszt',refund:'Zaksięgowany zwrot'};
  const nextCase = {open:['review'],review:['accepted','rejected'],accepted:['closed'],rejected:['closed']};
 
  function section(parent, title) {
@@ -54,12 +52,7 @@
   return element;
  }
 
- function grosz(value) {
-  const [whole, fraction = ''] = value.trim().replace(',','.').split('.');
-  return Number(whole)*100+Number(fraction.padEnd(2,'0'));
- }
-
- window.createDropAdminOperations = ({ request, money, labels, sessionExpired, onCaseChanged }) => {
+ window.createDropAdminOperations = ({ request, labels, sessionExpired, onCaseChanged, openFinance }) => {
   let version = 0;
   const storeField = get('operationsStore');
   const rpc = (name, body) => request('/rest/v1/rpc/'+name,'POST',body);
@@ -148,26 +141,10 @@
     }
    }
 
-   const finance = section(root,'Rozliczenie zamówienia');
-   const recognized = ['paid','refunded'].includes(order.payment_status);
-   const recordedRefund = data.finance.filter(row => row.kind === 'refund').reduce((sum,row) => sum+Number(row.amount_grosz),0);
-   const refund = order.payment_status === 'refunded' ? order.total_grosz : recordedRefund;
-   const costs = data.finance.filter(row => row.kind !== 'refund').reduce((sum,row) => sum+Number(row.amount_grosz),0);
-   finance.append(text('Sprzedaż rozpoznana '+money(recognized ? order.total_grosz : 0)+' · zwroty '+money(refund)+
-    ' · koszty '+money(costs)+' · wynik '+money((recognized ? order.total_grosz : 0)-refund-costs)));
-   for (const line of data.finance) entry(finance,financeKinds[line.kind]+' · '+money(line.amount_grosz),
-    line.description,date(line.created_at)+' · '+line.actor_id);
-   const kinds = Object.entries(financeKinds).filter(([kind]) => kind !== 'refund' || order.payment_status === 'paid');
-   form(finance,'Zapisz pozycję',[
-    select('kind','Rodzaj pozycji',kinds),
-    input('amount','Kwota w PLN',{inputMode:'decimal',pattern:'[0-9]{1,8}([,.][0-9]{1,2})?',maxLength:11}),
-    input('body','Opis',{maxLength:300})],
-   ({amount,...values}) => save('finance',{...values,amount_grosz:grosz(amount)}),visible);
-
    for (const group of root.querySelectorAll('details')) group.open = opened.has(group.firstChild.textContent);
   }
 
-  function showStore(data, totals, settings, store, visible) {
+  function showStore(data, settings, store, visible) {
    const root = get('storeOperations');
    const opened = new Set([...root.querySelectorAll('details[open] > summary')].map(node => node.textContent));
    root.replaceChildren();
@@ -253,13 +230,9 @@
    for (const movement of data.movements) entry(inventory,date(movement.created_at)+' · '+movement.sku+
     ' · zmiana '+movement.delta+' · saldo '+movement.balance,movement.reason);
 
-   const finance = section(root,'Rentowność sklepu');
-   for (const [key,label] of Object.entries({sales_grosz:'Sprzedaż rozpoznana',refunds_grosz:'Zwroty',
-    costs_grosz:'Zarejestrowane koszty',margin_grosz:'Wynik po zapisanych kosztach',pending_grosz:'Zamówienia oczekujące na płatność'})) {
-    finance.append(text(label+' · '+money(totals[key])));
-   }
-   finance.append(text('Opłacone zamówienia bez kosztu towaru · '+totals.paid_without_product_cost));
-   finance.append(text('Kwoty z zamówień w PLN. Wynik uwzględnia wyłącznie zaksięgowane koszty i zwroty.'));
+   const finance = button('Centrum finansowe tego sklepu');
+   finance.onclick = () => openFinance(store);
+   root.append(finance);
 
    const alerts = section(root,'Powiadomienia wewnętrzne');
    const unread = data.notifications.filter(item => !item.read).length;
@@ -294,12 +267,12 @@
    const visible = () => active === version && storeField.value === store;
    get('operationsMessage').textContent = 'Pobieranie operacji sklepu…';
    try {
-    const [data,totals,settings] = await Promise.all([
-     rpc('drop_store_operations',{p_store_id:store}),rpc('drop_profitability',{p_store_id:store}),
+    const [data,settings] = await Promise.all([
+     rpc('drop_store_operations',{p_store_id:store}),
      rpc('drop_store_fulfillment_settings',{p_store_id:store}).catch(() => null)
     ]);
     if (visible()) {
-     showStore(data,totals,settings,store,visible);
+     showStore(data,settings,store,visible);
      get('operationsMessage').textContent = message;
     }
    } catch (error) {

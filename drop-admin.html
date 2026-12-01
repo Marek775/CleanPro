@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://uxyqmwhnthlgzkfgszav.supabase.co; frame-src 'self'; img-src https:; base-uri 'none'; form-action 'none'"><title>Drop Admin</title><style>
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://uxyqmwhnthlgzkfgszav.supabase.co; frame-src 'self'; img-src https:; base-uri 'none'; form-action 'none'"><title>Drop Admin</title><link rel="stylesheet" href="drop-admin-finance.css"><style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142d3b;font:15px system-ui}header{background:#082331;color:white;padding:22px 5%;font-size:23px;font-weight:bold}header span{color:#b9ef37}main{max-width:1200px;margin:auto;padding:28px 20px}section{background:white;border:1px solid #dce5e9;border-radius:12px;padding:24px;margin-bottom:16px}#login{max-width:440px;margin:40px auto}label{display:block;margin:14px 0}input,button{font:inherit;padding:12px;border:1px solid #b7c8d0;border-radius:7px}input{width:100%}button{background:#082331;color:white;cursor:pointer}button:disabled{opacity:.5;cursor:default}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid #e3eaed}.scroll{overflow:auto}[hidden]{display:none!important}#message{white-space:pre-wrap}button:focus-visible,input:focus-visible{outline:3px solid #6b9b00}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}.kpi{padding:18px;background:#f3f6f8;border:1px solid #dce5e9;border-radius:10px}.kpi strong{display:block;font-size:26px;margin-top:8px}.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.filters label{flex:1;min-width:160px;margin:0}select{width:100%;padding:12px;border:1px solid #b7c8d0;border-radius:7px;background:white;font:inherit}dialog{border:1px solid #dce5e9;border-radius:12px;max-width:90vw;overflow-wrap:anywhere;padding:24px}dialog::backdrop{background:#08233188}
 textarea{width:100%;padding:12px;border:1px solid #b7c8d0;border-radius:7px;font:inherit}
 details{margin:16px 0;padding:14px;border:1px solid #dce5e9;border-radius:8px}
@@ -35,7 +35,34 @@ details summary{cursor:pointer;font-weight:700}
 <label for="password">Hasło</label><div class="login-password">
 <input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
 <button id="togglePassword" type="button" aria-controls="password" aria-label="Pokaż hasło" aria-pressed="false">Pokaż</button>
-</div><button id="submit">Zaloguj</button></form></section><section id="panel" hidden><h1>Centrum sprzedaży</h1><p>Środowisko testowe · KPI dotyczą bieżącej strony zamówień</p><div id="workQueue" aria-labelledby="queueHeading">
+</div><button id="submit">Zaloguj</button></form></section>
+<nav id="adminNavigation" aria-label="Główna nawigacja" hidden>
+<button id="salesNav" type="button" aria-controls="panel" aria-current="page">Centrum sprzedaży</button>
+<button id="financeNav" type="button" aria-controls="financePanel">Centrum finansowe</button>
+<button id="financeLogout" type="button">Wyloguj</button>
+</nav>
+<section id="financePanel" hidden aria-labelledby="financeHeading">
+<div class="fin-heading"><h1 id="financeHeading" tabindex="-1">Centrum finansowe</h1><span class="fin-tag">Dane testowe · Preview</span></div>
+<form id="financeFilters" class="fin-filter">
+<label>Od<input type="date" id="financeFrom" required></label>
+<label>Do<input type="date" id="financeTo" required></label>
+<label>Sklep<select id="financeStore"></select></label>
+<label>Produkt / wariant<input type="search" id="financeSku" maxlength="80" placeholder="Dokładny SKU"></label>
+<label>Status zamówienia<select id="financeStatus"><option value="">Wszystkie</option><option value="new">Nowe</option><option value="processing">W realizacji</option><option value="shipped">Wysłane</option><option value="delivered">Dostarczone</option><option value="cancelled">Anulowane</option></select></label>
+<button type="submit">Zastosuj</button>
+</form>
+<nav id="financeTabs" aria-label="Widoki finansowe">
+<button type="button" data-finance="overview" aria-pressed="true">Podsumowanie</button>
+<button type="button" data-finance="orders" aria-pressed="false">Zamówienia</button>
+<button type="button" data-finance="products" aria-pressed="false">Produkty</button>
+<button type="button" data-finance="stores" aria-pressed="false">Sklepy</button>
+<button type="button" data-finance="marketing" aria-pressed="false">Marketing</button>
+<button type="button" data-finance="entries" aria-pressed="false">Rejestr kosztów</button>
+<button type="button" data-finance="settings" aria-pressed="false">Ustawienia finansowe</button>
+</nav>
+<p id="financeMessage" role="status"></p><div id="financeContent" aria-busy="false"></div>
+</section>
+<section id="panel" hidden><h1>Centrum sprzedaży</h1><p>Środowisko testowe · KPI dotyczą bieżącej strony zamówień</p><div id="workQueue" aria-labelledby="queueHeading">
 <h2 id="queueHeading">Do obsłużenia</h2>
 <div class="filters">
 <label>Sklep w kolejce<select id="queueStore"><option value="">Wszystkie</option></select></label>
@@ -150,11 +177,11 @@ details summary{cursor:pointer;font-weight:700}
 <p id="detailMessage" role="status" aria-live="polite"></p>
 <h3>Historia zmian statusu</h3>
 <ol id="detailHistory"></ol>
-<div id="orderOperations"></div>
+<div id="orderOperations"></div><div id="orderFinance"></div>
 <details id="orderMail"><summary>Wiadomości</summary>
 <p>Wysyłka testowa wyłącznie na akcesoriapro@gmail.com.</p>
 <p id="orderMailMessage" role="status"></p>
 <div id="orderMailEntries"></div>
 <button id="orderMailReload" type="button">Odśwież wiadomości</button>
 </details>
-<button id="closeDetails">Zamknij</button></dialog></main><script src="drop-admin-config.js"></script><script src="drop-admin-operations.js"></script><script src="drop-admin-queue.js"></script><script src="drop-mail-22.js"></script><script src="drop-admin-communication.js"></script><script src="drop-admin.js"></script></body></html>
+<button id="closeDetails">Zamknij</button></dialog></main><script src="drop-admin-config.js"></script><script src="drop-admin-operations.js"></script><script src="drop-admin-queue.js"></script><script src="drop-mail-22.js"></script><script src="drop-admin-communication.js"></script><script src="drop-admin-finance.js"></script><script src="drop-admin.js"></script></body></html>
