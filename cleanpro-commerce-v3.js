@@ -65,6 +65,21 @@ form.addEventListener('submit', async event => {
   event.preventDefault();
   if (submitting || !Object.keys(cart).length) return;
 
+  const recipient = checkoutRecipient(form.elements.delivery.value);
+  const fields = {name:'recipientName',email:'recipientEmail',phone:'recipientPhone',street:'recipientStreet',postalCode:'recipientPostalCode',city:'recipientCity',lockerCode:'recipientLocker'};
+  const labels = {name:'imię i nazwisko',email:'adres e-mail',phone:'numer telefonu',street:'ulicę i numer domu',postalCode:'kod pocztowy (00-000)',city:'miasto',lockerCode:'kod paczkomatu'};
+  const patterns = {email:/^[^\s@]+@[^\s@]+\.[^\s@]+$/,phone:/^\+?[0-9][0-9 ()-]{6,22}$/,postalCode:/^\d{2}-\d{3}$/,lockerCode:/^[A-Z0-9-]{3,24}$/i};
+  const limits = {name:100,email:254,phone:24,street:140,postalCode:6,city:100,lockerCode:24};
+  for (const [field,value] of Object.entries(recipient)) {
+    const input = form.elements.namedItem(fields[field]);
+    input.removeAttribute('aria-invalid');
+    if (!value || value.length > limits[field] || (patterns[field] && !patterns[field].test(value))) {
+      input.setAttribute('aria-invalid','true');
+      orderMessage('Popraw pole: '+labels[field]+'.');
+      input.focus();
+      return;
+    }
+  }
   submitting = true;
   const controls = [...form.querySelectorAll('input:not(:disabled)'), submit, back];
   controls.forEach(control => control.disabled = true);
