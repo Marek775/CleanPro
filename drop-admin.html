@@ -55,7 +55,7 @@ details summary{cursor:pointer;font-weight:700}
 <option value="self">Wysyłam samodzielnie</option>
 </select></label>
 <label id="supplierReferenceLabel" hidden>Numer zlecenia u dostawcy<input id="supplierReference" maxlength="80"></label>
-<label>Przewoźnik<input id="shippingCarrier" maxlength="60"></label>
+<label>Przewoźnik<input id="shippingCarrier" maxlength="60" list="shippingCarrierOptions" autocomplete="off" placeholder="Wybierz lub wpisz nazwę"></label><datalist id="shippingCarrierOptions"><option value="InPost"></option><option value="DPD"></option><option value="DHL"></option><option value="GLS"></option><option value="UPS"></option><option value="Poczta Polska"></option></datalist><p class="muted">Podaj nazwę przewoźnika, nie numer przesyłki. Link śledzenia jest obecnie obsługiwany dla InPost i DPD.</p>
 <label>Numer śledzenia<input id="trackingNumber" maxlength="80"></label>
 <button id="saveShipping" type="submit">Zapisz wysyłkę</button>
 </form>
