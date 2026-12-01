@@ -95,7 +95,7 @@ module.exports = async function checkout(req, res) {
       signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) {
-      const errors = { 400: 'invalid_recipient', 409: 'idempotency_conflict', 412: 'price_changed', 422: 'items_unavailable' };
+      const errors = { 400: 'database_request_rejected', 409: 'idempotency_conflict', 412: 'price_changed', 422: 'items_unavailable' };
       const error = errors[response.status];
       return res.status(error ? response.status : 502).json({ error: error || 'database_unavailable' });
     }
