@@ -92,9 +92,10 @@ pozostają symulacjami. Scenariusz testowy znajduje się w
 
 ### Gotowość do wysyłki
 
-Status „Wysłane” wymaga potwierdzonej wpłaty, kompletnych danych odbiorcy,
-sposobu realizacji, przewoźnika i numeru śledzenia. Przy wysyłce przez dostawcę
-wymagany jest też jego numer zlecenia. Sprawdzenie na serwerze obowiązuje
+Status „Wysłane” wymaga rozliczonej płatności lub zamówienia za pobraniem,
+kompletnych danych odbiorcy, sposobu realizacji, przewoźnika i numeru śledzenia.
+Dla zamówień zapisanych w nowym formularzu dostawcy trzeba też przypisać
+dostawcę sklepu i potwierdzić przekazanie z numerem zlecenia. Sprawdzenie na serwerze obowiązuje
 niezależnie od interfejsu. „Gotowe do wysyłki” obejmuje kompletne zamówienia
 w realizacji, a zablokowane wpisy pokazują powód. Płatności w scenariuszach
 SQL są symulowane, bez operatora płatności.
@@ -128,8 +129,8 @@ Gdy odczyt limitu się nie powiedzie lub zabraknie miejsca, transport wstrzyma
 wysyłkę.
 
 Po dodaniu do kolejki treść i odbiorca są zapisywani wraz z próbami wysyłki.
-Panel ponawia błędy przejściowe z opóźnieniem, gdy sekcja jest otwarta, i wznawia
-oczekujące próby po ponownym otwarciu. Po usunięciu problemu z odczytem limitu
+Worker Supabase ponawia błędy przejściowe z opóźnieniem, także przy zamkniętym
+panelu. Po usunięciu problemu z odczytem limitu
 przycisk „Ponów wysyłkę testową” wznawia ten sam wpis, jeśli wszystkie
 poprzednie próby zakończyły się przed wywołaniem wysyłki.
 Każde zdarzenie zamówienia może zostać
@@ -142,18 +143,32 @@ Testy są w `supabase/tests/customer_mail_previews.sql`,
 
 ### Ustawienia realizacji sklepu
 
-W „Operacje sklepu” wybierz sklep i otwórz „Ustawienia realizacji”. Możesz
-podać domyślną wysyłkę własną albo przez dostawcę, przewoźnika, adres
-nadawcy, adres zwrotów i adres e-mail obsługi. Puste dane nie wymagają
-uzupełnienia. Konfiguracja nie zmienia danych zamówień ani checkoutu.
+W „Operacje sklepu” wybierz sklep i otwórz „Ustawienia realizacji”. Domyślny
+sposób realizacji, przewoźnik i opcjonalny dostawca są zapisywani przy nowych
+zamówieniach z danymi dostawy. Wcześniejsze zamówienia zachowują zapisane dane.
+Adres nadawcy, adres zwrotów i adres e-mail obsługi są widoczne w panelu.
 
 W szczegółach zamówienia „Dane realizacji sklepu” pokazują aktualne
-ustawienia. W edytowalnym formularzu wysyłki przycisk „Użyj ustawień
-sklepu” uzupełnia puste pola sposobu realizacji i przewoźnika. Operator
-może je zmienić przed zapisaniem wysyłki. Adres e-mail jest informacją dla
-operatora.
+ustawienia. Przycisk „Użyj ustawień sklepu” uzupełnia puste pola realizacji.
+Dostawcę dodajesz w rejestrze tego sklepu. W szczegółach zamówienia możesz
+przypisać go i zapisać numer zlecenia oraz faktyczne przekazanie. Formularz
+przechowuje jeden numer śledzenia i przewoźnika na zamówienie.
 
-Scenariusz SQL: `supabase/tests/store_fulfillment_settings.sql`.
+„Do obsłużenia” pokazuje opóźnione wysyłki. Domyślny próg to 48 godzin. Dla
+nowych zamówień gotowych do rozpoczęcia realizacji czas liczy się od złożenia
+zamówienia, a w trakcie realizacji od ostatniego przejścia do tego statusu.
+Jeśli starsze zamówienie nie ma wpisu w historii, podstawą jest data złożenia.
+
+Punkty rozszerzenia dla przyszłych adapterów to UUID zamówienia, identyfikator
+sklepu i UUID dostawcy oraz operacje zapisu danych wysyłki i przejść statusu.
+Zapis wymaga aktualnej rewizji, a przejście do „Wysłane” sprawdza te same
+warunki dla obu tras. Numer zlecenia dostawcy i numer śledzenia to referencje
+zewnętrzne. Przed podłączeniem dostawcy lub przewoźnika trzeba przypisać jego
+identyfikatory do tych rekordów i ustalić klucz deduplikacji zdarzeń adaptera.
+Statusy integracji powinny przechodzić przez istniejące reguły i historię.
+
+Testy są w `supabase/tests/logistics.sql` i
+`supabase/tests/store_fulfillment_settings.sql`.
 
 ### Komunikacja i HTML 2.2
 

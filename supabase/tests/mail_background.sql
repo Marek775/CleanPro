@@ -70,6 +70,23 @@ reset role;
 update drop_private.customer_mail_queue set next_attempt_at=now()+interval '1 day'
  where order_id not in (current_setting('drop.bg_clean')::uuid,current_setting('drop.bg_garden')::uuid)
  and status in ('queued','retry');
+select set_config('drop.bg_automatic',to_jsonb(automatic)::text,true)
+ from drop_private.store_communication where store_id='cleanpro';
+update drop_private.store_communication set automatic='{}' where store_id='cleanpro';
+set local role service_role;
+do $$
+begin
+ if exists(select from public.drop_claim_customer_mail_v22(current_setting('drop.bg_clean')::uuid,
+   'order_recorded','onboarding@resend.dev'))
+  or exists(select from public.drop_claim_background_mail('onboarding@resend.dev')) then
+  raise exception 'Pausing a store did not block a previously queued job on every claim path';
+ end if;
+end $$;
+reset role;
+update drop_private.store_communication set automatic=array(
+ select jsonb_array_elements_text(current_setting('drop.bg_automatic')::jsonb)
+) where store_id='cleanpro';
+
 set local role service_role;
 do $$
 declare
@@ -90,6 +107,8 @@ begin
   or not exists(select from drop_private.customer_mail_attempts where queue_id=first_job.id and processor='worker') then
   raise exception 'Background claim violated scope';
  end if;
+ if exists(select from public.drop_claim_customer_mail_v22(clean,first_job.template_data->>'event',
+  'onboarding@resend.dev')) then raise exception 'Second claimant obtained the same active lease'; end if;
  perform public.drop_freeze_customer_mail_v22(first_job.id,1,'[TEST] Frozen','Text','<p>Text</p>');
  perform public.drop_finish_customer_mail(first_job.id,1,null,true,'send_http_503',0);
  if not exists(select from drop_private.customer_mail_queue where id=first_job.id and status='retry' and next_attempt_at>now()) then
@@ -99,6 +118,9 @@ begin
  select * into strict retry_job from public.drop_claim_background_mail('other@example.invalid');
  if retry_job.id<>first_job.id or retry_job.attempt<>2 or retry_job.rendered_html<>'<p>Text</p>'
   or retry_job.sender<>first_job.sender then raise exception 'Retry changed the dispatch snapshot'; end if;
+ if public.drop_finish_customer_mail(first_job.id,1,provider,false,null,0) then
+  raise exception 'An expired attempt was allowed to overwrite the active lease';
+ end if;
  perform public.drop_finish_customer_mail(retry_job.id,2,null,true,'send_http_503',0);
  update drop_private.customer_mail_queue set next_attempt_at=now()-interval '1 second' where id=first_job.id;
  select * into strict retry_job from public.drop_claim_background_mail('onboarding@resend.dev');
@@ -124,6 +146,14 @@ begin
  perform public.drop_record_delivery_status(check_job.id,'delivered');
  if not exists(select from drop_private.customer_mail_queue where id=check_job.id and delivery_state='delivered' and delivered_at is not null) then
   raise exception 'Resend delivery not recorded';
+ end if;
+ select * into strict retry_job from public.drop_claim_background_mail('onboarding@resend.dev');
+ perform public.drop_finish_customer_mail(retry_job.id,1,gen_random_uuid(),false,null,0);
+ perform public.drop_record_delivery_status(retry_job.id,'canceled');
+ if not exists(select from drop_private.customer_mail_queue where id=retry_job.id and status='sent'
+  and delivery_state='failed' and next_delivery_check_at is null and delivered_at is null)
+  or public.drop_retry_customer_mail(clean,retry_job.template_data->>'event') then
+  raise exception 'Provider cancellation was not terminal or accepted mail could be resent';
  end if;
 end $$;
 reset role;

@@ -22,7 +22,7 @@ async function request(path,method='GET',body,access=token){
 const pageSize = 50;
 const orderColumns = 'id,order_number,source_order_number,store_id,created_at,total_grosz,currency,payment_status,fulfillment_status,' +
  'checkout_delivery,checkout_payment_method,shipping_grosz,fee_grosz,discount_grosz,shipping_source,' +
- 'shipping_revision,shipping_carrier,tracking_number,supplier_reference,stripe_test_started_at';
+ 'shipping_revision,shipping_carrier,tracking_number,supplier_reference,shipping_supplier_id,supplier_handoff_at,stripe_test_started_at';
 const orderPath = '/rest/v1/orders?';
 const money = n => (Number(n)/100).toLocaleString('pl-PL',{style:'currency',currency:'PLN'});
 const labels = {pending:'Oczekująca',paid:'Opłacone',failed:'Nieudana',refunded:'Zwrot',new:'Nowe',
@@ -167,10 +167,11 @@ const shippingBlockerLabels = {
  payment_pending: 'oczekuje na wpłatę', payment_failed: 'płatność nieudana',
  payment_refunded: 'płatność zwrócona', recipient: 'brak kompletnych danych odbiorcy',
  source: 'brak sposobu realizacji', carrier: 'brak przewoźnika',
- tracking: 'brak numeru śledzenia', supplier: 'brak numeru zlecenia dostawcy'
+ tracking: 'brak numeru śledzenia', supplier: 'brak numeru zlecenia dostawcy',
+ supplier_assignment: 'nie przypisano dostawcy', supplier_handoff: 'nie potwierdzono przekazania dostawcy'
 };
 function shippingBlockerText(blockers) {
- return 'Blokady wysyłki: ' + blockers.map(code => shippingBlockerLabels[code]).join(', ') + '.';
+ return 'Blokady wysyłki: ' + blockers.map(code => shippingBlockerLabels[code] || code).join(', ') + '.';
 }
 
 function showReadiness(order, blockers) {
@@ -190,7 +191,7 @@ function shippingDescription(order) {
   order.supplier_reference && 'Zlecenie dostawcy ' + order.supplier_reference].filter(Boolean).join(' · ');
 }
 
-async function showStoreSettingsForOrder(order, visible, updateReference) {
+async function showStoreSettingsForOrder(order, suppliers, visible, updateReference) {
  const panel = $('orderStoreSettings'), content = $('orderStoreSettingsContent');
  const apply = $('applyShippingDefaults');
  panel.hidden = false;
@@ -206,6 +207,8 @@ async function showStoreSettingsForOrder(order, visible, updateReference) {
   const rows = [
    ['Domyślna realizacja',shippingLabels[settings.shipping_source]],
    ['Domyślny przewoźnik',settings.carrier],
+   ['Domyślny dostawca',suppliers.find(item => item.id === settings.default_supplier_id)?.name],
+   ['Termin nadania',settings.dispatch_target_hours + ' godz.'],
    ['Adres nadawcy',settings.sender_address],
    ['Adres zwrotów',settings.return_address],
    ['E-mail obsługi',settings.support_email]
@@ -216,13 +219,15 @@ async function showStoreSettingsForOrder(order, visible, updateReference) {
    line.textContent = label + ': ' + (value || 'Brak');
    content.append(line);
   }
-  const source = $('shippingSource'), carrier = $('shippingCarrier');
+  const source = $('shippingSource'), carrier = $('shippingCarrier'), supplier = $('shippingSupplier');
   if ($('shippingForm').hidden || (!settings.shipping_source && !settings.carrier)) return;
   apply.hidden = false;
   apply.onclick = () => {
    if (!visible() || $('saveShipping').disabled) return;
    if (!source.value && settings.shipping_source) source.value = settings.shipping_source;
    if (!carrier.value.trim() && settings.carrier) carrier.value = settings.carrier;
+   if (source.value === 'supplier' && !supplier.value && settings.default_supplier_id)
+    supplier.value = settings.default_supplier_id;
    updateReference();
   };
  } catch (error) {
@@ -239,22 +244,38 @@ function clearOrderStoreSettings() {
  apply.onclick = null;
 }
 
-function showShipping(order, history, visible, reload, setBusy) {
+function showShipping(order, history, logistics, visible, reload, setBusy) {
  const session = generation;
  const form = $('shippingForm'), select = $('shippingSource'), reference = $('supplierReference');
  const carrier = $('shippingCarrier'), tracking = $('trackingNumber');
+ const supplier = $('shippingSupplier'), handoff = $('supplierHandoff');
+ const suppliers = logistics.suppliers;
+ const assigned = suppliers.find(item => item.id === order.shipping_supplier_id);
  $('shippingDetails').hidden = false;
 
- $('shippingSummary').textContent = shippingDescription(order) || 'Nie wybrano sposobu realizacji.';
+ $('shippingSummary').textContent = [shippingDescription(order),assigned?.name,
+  order.supplier_handoff_at && 'Przekazano ' + new Date(order.supplier_handoff_at).toLocaleString('pl-PL')]
+  .filter(Boolean).join(' · ') || 'Nie wybrano sposobu realizacji.';
  $('shippingHistory').replaceChildren();
- for (const entry of history) {
+ const timeline = history.map(entry => ({...entry,note:
+  (entry.previous_source && entry.previous_source !== entry.shipping_source
+   ? shippingLabels[entry.previous_source] + ' → ' : '') + shippingDescription(entry)}));
+ for (const entry of logistics.history) {
+  const changes = [];
+  if (entry.previous_supplier !== entry.supplier)
+   changes.push('Dostawca: ' + (entry.previous_supplier || 'brak') + ' → ' + (entry.supplier || 'brak'));
+  if (entry.handoff_at !== entry.previous_handoff_at)
+   changes.push(entry.handoff_at ? 'Przekazano zlecenie dostawcy' : 'Cofnięto potwierdzenie przekazania');
+  timeline.push({...entry,note:changes.join(' · ')});
+ }
+ timeline.sort((a,b) => new Date(a.changed_at) - new Date(b.changed_at));
+ for (const entry of timeline) {
   const li = document.createElement('li');
   li.textContent = new Date(entry.changed_at).toLocaleString('pl-PL') + ' · ' +
-   (entry.previous_source && entry.previous_source !== entry.shipping_source
-    ? shippingLabels[entry.previous_source] + ' → ' : '') + shippingDescription(entry) + ' · ' + entry.actor_id;
+   entry.note + ' · ' + (entry.actor_id || 'Ustawienia sklepu');
   $('shippingHistory').append(li);
  }
- if (!history.length) {
+ if (!timeline.length) {
   const li = document.createElement('li');
   li.textContent = 'Brak zmian danych wysyłki.';
   $('shippingHistory').append(li);
@@ -264,21 +285,39 @@ function showShipping(order, history, visible, reload, setBusy) {
  carrier.value = order.shipping_carrier || '';
  tracking.value = order.tracking_number || '';
  reference.value = order.supplier_reference || '';
+ supplier.replaceChildren(new Option('Wybierz dostawcę',''),
+  ...suppliers.map(item => new Option(item.name,item.id)));
+ supplier.value = order.shipping_supplier_id || '';
+ handoff.value = order.supplier_handoff_at ? 'yes' : '';
  const updateReference = () => {
-  $('supplierReferenceLabel').hidden = reference.disabled = select.value !== 'supplier';
+  const ownShipment = select.value !== 'supplier';
+  $('shippingSupplierLabel').hidden = supplier.disabled = ownShipment;
+  $('shippingSupplierHelp').hidden = ownShipment || suppliers.length > 0;
+  $('supplierReferenceLabel').hidden = reference.disabled = ownShipment;
+  $('supplierHandoffLabel').hidden = handoff.disabled = ownShipment;
+  supplier.required = !ownShipment;
+  reference.required = !ownShipment && handoff.value === 'yes';
  };
  select.onchange = updateReference;
+ handoff.onchange = updateReference;
+ supplier.onchange = () => {
+  handoff.value = '';
+  if (assigned && supplier.value !== assigned.id) reference.value = '';
+  updateReference();
+ };
  updateReference();
- showStoreSettingsForOrder(order,visible,updateReference);
+ showStoreSettingsForOrder(order,suppliers,visible,updateReference);
  form.onsubmit = async event => {
   event.preventDefault();
   if (!visible() || $('saveShipping').disabled) return;
   setBusy(true);
   try {
-   await request('/rest/v1/rpc/drop_save_shipping', 'POST', {
+   await request('/rest/v1/rpc/drop_save_order_logistics', 'POST', {
     p_order_id: order.id, p_revision: order.shipping_revision, p_source: select.value,
     p_carrier: carrier.value.trim(), p_tracking: tracking.value.trim(),
-    p_supplier_reference: select.value === 'supplier' ? reference.value.trim() : null
+    p_supplier_reference: select.value === 'supplier' ? reference.value.trim() : null,
+    p_supplier_id: select.value === 'supplier' ? supplier.value : null,
+    p_handed_off: select.value === 'supplier' && handoff.value === 'yes'
    });
    if (session === generation) queue.refresh();
    if (visible()) await reload('Zapisano dane wysyłki.');
@@ -292,7 +331,7 @@ function showShipping(order, history, visible, reload, setBusy) {
     form.hidden = true;
    } else {
     $('detailMessage').textContent = error.status === 422
-     ? 'Sprawdź format i długość numerów wysyłki.' : 'Brak potwierdzenia zapisu wysyłki. Odśwież listę.';
+     ? 'Sprawdź dostawcę, numer zlecenia i dane wysyłki.' : 'Brak potwierdzenia zapisu wysyłki. Odśwież listę.';
    }
   } finally {
    if (visible()) setBusy(false);
@@ -355,7 +394,7 @@ function showRecipient(order, recipient, items, visible) {
  $('supplierDraft').hidden = false;
  draft.value = [
   'ZLECENIE TESTOWE – NIE NADAWAĆ',
-  'Zamówienie ' + storeName(order.store_id) + ' ' + order.id,
+  'Zamówienie ' + storeName(order.store_id) + ' ' + (order.order_number || order.id),
   'Proszę o przygotowanie wysyłki w imieniu sklepu ' + storeName(order.store_id) + '.',
   'Dostawa: ' + deliveryLabels[order.checkout_delivery],
   ...(order.checkout_payment_method === 'cod' ? ['Sposób płatności: za pobraniem (symulacja)'] : []),
@@ -608,13 +647,14 @@ async function details(order, feedback = '') {
 
  let blockers;
  try {
-  const [items, history, shippingHistory, recipient, operational, readiness] = await Promise.all([
+  const [items, history, shippingHistory, recipient, operational, readiness, logistics] = await Promise.all([
    request('/rest/v1/order_items?select=name,sku,quantity,unit_grosz&order_id=eq.' + encodeURIComponent(order.id)),
    request('/rest/v1/rpc/drop_get_fulfillment_history', 'POST', { p_order_id: order.id }),
    request('/rest/v1/rpc/drop_get_shipping_history', 'POST', { p_order_id: order.id }),
    request('/rest/v1/rpc/drop_get_delivery_details', 'POST', { p_order_id: order.id }),
    request('/rest/v1/rpc/drop_order_operations', 'POST', { p_order_id: order.id }),
-   request('/rest/v1/rpc/drop_shipping_readiness', 'POST', { p_order_id: order.id })
+   request('/rest/v1/rpc/drop_shipping_readiness', 'POST', { p_order_id: order.id }),
+   request('/rest/v1/rpc/drop_order_logistics', 'POST', { p_order_id: order.id })
   ]);
   if (!visible()) return;
   $('detailItems').replaceChildren();
@@ -638,7 +678,7 @@ async function details(order, feedback = '') {
   }
   blockers = readiness;
   showReadiness(order, blockers);
-  showShipping(order, shippingHistory, visible, reload, setBusy);
+  showShipping(order, shippingHistory, logistics, visible, reload, setBusy);
   showRecipient(order, recipient, items, visible);
   operations.showOrder(order,operational,visible);
   $('detailMessage').textContent = feedback;

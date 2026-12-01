@@ -3,6 +3,7 @@
 
  const pageSize = 15;
  const titles = {
+  overdue: 'Opóźnione wysyłki',
   new: 'Nowe zamówienia',
   shipping: 'Wysyłka zablokowana',
   ready: 'Gotowe do wysyłki',
@@ -13,7 +14,7 @@
   const groups = document.getElementById('queueGroups');
   const message = document.getElementById('queueMessage');
   const refreshButton = document.getElementById('queueRefresh');
-  const pages = {new:0,shipping:0,ready:0,cases:0};
+  const pages = {overdue:0,new:0,shipping:0,ready:0,cases:0};
   const sections = new Map();
   let active = false, version = 0;
 
@@ -44,7 +45,9 @@
     row.className = 'operation-entry queue-entry';
     const context = element('div');
     const since = new Date(item.since).toLocaleString('pl-PL');
-    context.append(element('p',storeName(item.store_id)+' · '+since),element('code',item.order_number || item.order_id));
+    const route = {self:'Wysyłka własna',supplier:'Wysyłka przez dostawcę'}[item.shipping_source];
+    context.append(element('p',[storeName(item.store_id),route,(kind === 'overdue' ? 'Termin: ' : '') + since]
+     .filter(Boolean).join(' · ')),element('code',item.order_number || item.order_id));
     if (item.missing?.length) context.append(element('p',shippingBlockerText(item.missing)));
     if (kind === 'cases') context.append(element('p','Niezamknięte zgłoszenia: '+item.open_cases));
     const open = button('Otwórz zamówienie',async () => {
@@ -85,9 +88,9 @@
    groups.inert = true;
    message.textContent = 'Pobieranie kolejki…';
    try {
-    const data = await request('/rest/v1/rpc/drop_dispatch_work_queue_v22','POST',{
+    const data = await request('/rest/v1/rpc/drop_logistics_work_queue','POST',{
      p_store_id:store.value || null,p_new_page:pages.new,p_shipping_page:pages.shipping,
-     p_ready_page:pages.ready,p_cases_page:pages.cases
+     p_ready_page:pages.ready,p_cases_page:pages.cases,p_overdue_page:pages.overdue
     });
     if (ticket !== version) return;
     let pageChanged = false;
@@ -132,7 +135,7 @@
      const section = element('details');
      const heading = element('summary',title);
      const body = element('div');
-     section.open = kind === 'new';
+     section.open = kind === 'new' || kind === 'overdue';
      section.append(heading,body);
      groups.append(section);
      sections.set(kind,{heading,body});

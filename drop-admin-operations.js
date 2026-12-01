@@ -178,13 +178,24 @@
 
    const fulfillment = section(root,'Ustawienia realizacji');
    if (settings) {
-    fulfillment.append(text('Ustawienia są podpowiedzią. Parametry zapisujesz osobno dla każdego zamówienia.'));
+    fulfillment.append(text('Domyślna trasa dotyczy nowych zamówień. Możesz ją zmienić w szczegółach zamówienia.'));
     const source = select('shipping_source','Domyślny sposób realizacji',
      [['self','Wysyłam samodzielnie'],['supplier','Dostawca w moim imieniu']],true);
-    source.querySelector('select').value = settings.shipping_source || '';
+    const defaultSupplier = select('default_supplier_id','Domyślny dostawca',
+     data.suppliers.map(supplier => [supplier.id,supplier.name]),true);
+    const sourceField = source.querySelector('select'), supplierField = defaultSupplier.querySelector('select');
+    sourceField.value = settings.shipping_source || '';
+    supplierField.value = settings.default_supplier_id || '';
+    const updateSupplier = () => {
+     defaultSupplier.hidden = supplierField.disabled = sourceField.value !== 'supplier';
+    };
+    sourceField.onchange = updateSupplier;
+    updateSupplier();
     form(fulfillment,'Zapisz ustawienia realizacji',[
-     source,
+     source,defaultSupplier,
      input('carrier','Domyślny przewoźnik',{required:false,maxLength:60,value:settings.carrier || ''}),
+     input('dispatch_target_hours','Termin nadania (godziny)',{type:'number',min:1,max:720,
+      value:settings.dispatch_target_hours ?? 48}),
      input('sender_address','Adres nadawcy',{required:false,multiline:true,rows:3,maxLength:500,
       value:settings.sender_address || ''}),
      input('return_address','Adres zwrotów',{required:false,multiline:true,rows:3,maxLength:500,
@@ -192,11 +203,14 @@
      input('support_email','E-mail obsługi sklepu',{required:false,type:'email',maxLength:254,
       value:settings.support_email || ''})
     ],async values => {
-     await rpc('drop_save_store_fulfillment_settings',{
+     await rpc('drop_save_store_logistics',{
       p_store_id:store,p_revision:settings.revision,p_source:values.shipping_source,
       p_carrier:values.carrier,p_sender_address:values.sender_address,
-      p_return_address:values.return_address,p_support_email:values.support_email
+      p_return_address:values.return_address,p_support_email:values.support_email,
+      p_default_supplier_id:values.default_supplier_id || null,
+      p_dispatch_target_hours:Number(values.dispatch_target_hours)
      });
+     onCaseChanged();
      if (visible()) await refresh(store,'Zapisano ustawienia realizacji.');
     },visible);
    } else {
