@@ -44,7 +44,7 @@
     row.className = 'operation-entry queue-entry';
     const context = element('div');
     const since = new Date(item.since).toLocaleString('pl-PL');
-    context.append(element('p',storeName(item.store_id)+' · '+since),element('code',item.order_id));
+    context.append(element('p',storeName(item.store_id)+' · '+since),element('code',item.order_number || item.order_id));
     if (item.missing?.length) context.append(element('p',shippingBlockerText(item.missing)));
     if (kind === 'cases') context.append(element('p','Niezamknięte zgłoszenia: '+item.open_cases));
     const open = button('Otwórz zamówienie',async () => {
@@ -59,7 +59,7 @@
       open.disabled = false;
      }
     });
-    open.setAttribute('aria-label','Otwórz zamówienie '+item.order_id);
+    open.setAttribute('aria-label','Otwórz zamówienie '+(item.order_number || item.order_id));
     row.append(context,open);
     body.append(row);
    }
@@ -85,7 +85,7 @@
    groups.inert = true;
    message.textContent = 'Pobieranie kolejki…';
    try {
-    const data = await request('/rest/v1/rpc/drop_dispatch_work_queue','POST',{
+    const data = await request('/rest/v1/rpc/drop_dispatch_work_queue_v22','POST',{
      p_store_id:store.value || null,p_new_page:pages.new,p_shipping_page:pages.shipping,
      p_ready_page:pages.ready,p_cases_page:pages.cases
     });

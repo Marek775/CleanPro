@@ -1,6 +1,7 @@
 const { sendCustomerMail, UUID } = require('../server/customer-mail');
 
-const EVENTS = new Set(['order_recorded', 'shipment_dispatched']);
+const { events } = require('../drop-mail-22');
+const EVENTS = new Set(Object.keys(events));
 const PREVIEW_BRANCH = 'staging/cleanpro-order-integration';
 
 async function rpc(url, name, headers, body) {
@@ -74,16 +75,21 @@ module.exports = async function customerMail(req, res) {
   let stage = body.action;
   try {
     if (body.action === 'enqueue' &&
-        !await rpc(url, 'drop_enqueue_customer_mail', service, { ...scope, p_sender_address: sender })) {
+        !await rpc(url, 'drop_enqueue_customer_mail_v22', service, { ...scope, p_sender_address: sender })) {
       return res.status(404).json({ error: 'preview_not_found' });
     }
     if (body.action === 'retry' && !await rpc(url, 'drop_retry_customer_mail', service, scope)) {
       return res.status(409).json({ error: 'mail_retry_unavailable' });
     }
     stage = 'claim';
-    const [job] = await rpc(url, 'drop_claim_customer_mail', service, scope);
+    const [job] = await rpc(url, 'drop_claim_customer_mail_v22', service, { ...scope, p_sender_address: sender });
     if (!job) return res.status(200).json({ processed: false });
-    const result = await sendCustomerMail(job, resendKey);
+    const result = await sendCustomerMail(job, resendKey, async content => {
+      const frozen = await rpc(url, 'drop_freeze_customer_mail_v22', service, {
+        p_id:job.id, p_attempt:job.attempt, p_subject:content.subject, p_body:content.text, p_html:content.html
+      });
+      if (!frozen) throw new Error('Queue lease lost before rendering');
+    });
     stage = 'finish';
     const recorded = await rpc(url, 'drop_finish_customer_mail', service, {
       p_id: job.id, p_attempt: job.attempt, p_provider_id: result.id ?? null,

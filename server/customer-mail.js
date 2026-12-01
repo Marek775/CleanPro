@@ -1,3 +1,4 @@
+const mail22 = require('../drop-mail-22');
 const TEST_RECIPIENT = 'akcesoriapro@gmail.com';
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -34,6 +35,7 @@ function renderLegacyCustomerMail(job) {
 
 // Keep the previous renderer available for jobs without a persisted template version.
 function renderCustomerMail(job) {
+  if (job.template_version === 4) return job.rendered_html ?? mail22.render(job.template_data).html;
   const html = renderLegacyCustomerMail(job);
   if (job.template_version !== 3) return html;
   const lines = String(job.body || '').split(/\r?\n/);
@@ -50,11 +52,23 @@ function renderCustomerMail(job) {
   return result;
 }
 
-async function sendCustomerMail(job, key) {
+async function sendCustomerMail(job, key, freeze) {
   let phase = 'quota';
   try {
     if (job.recipient !== TEST_RECIPIENT || !UUID.test(job.id)) {
       return { error: 'invalid_queue_entry' };
+    }
+    let content;
+    try {
+      content = job.template_version === 4 && !job.rendered_html ? mail22.render(job.template_data) :
+        {subject:job.subject, text:job.body, html:renderCustomerMail(job)};
+    } catch {
+      return { error: 'invalid_template_data' };
+    }
+    if (job.template_version === 4 && !job.rendered_html) {
+      phase = 'snapshot';
+      await freeze(content);
+      phase = 'quota';
     }
     const usage = await providerRequest('/usage', key);
     if (!usage.ok) return providerFailure(usage, phase);
@@ -70,7 +84,7 @@ async function sendCustomerMail(job, key) {
     const result = await providerRequest('/emails', key, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'drop-preview/' + job.id },
-      body: JSON.stringify({ from: job.sender, to: [TEST_RECIPIENT], subject: job.subject, text: job.body, html: renderCustomerMail(job) })
+      body: JSON.stringify({ from: job.sender, to: [TEST_RECIPIENT], ...content })
     });
     if (!result.ok) return providerFailure(result, phase);
     const { id } = await result.json();

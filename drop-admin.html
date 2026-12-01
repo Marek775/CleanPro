@@ -1,4 +1,4 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://uxyqmwhnthlgzkfgszav.supabase.co; base-uri 'none'; form-action 'none'"><title>Drop Admin</title><style>
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://uxyqmwhnthlgzkfgszav.supabase.co; frame-src 'self'; img-src https:; base-uri 'none'; form-action 'none'"><title>Drop Admin</title><style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142d3b;font:15px system-ui}header{background:#082331;color:white;padding:22px 5%;font-size:23px;font-weight:bold}header span{color:#b9ef37}main{max-width:1200px;margin:auto;padding:28px 20px}section{background:white;border:1px solid #dce5e9;border-radius:12px;padding:24px;margin-bottom:16px}#login{max-width:440px;margin:40px auto}label{display:block;margin:14px 0}input,button{font:inherit;padding:12px;border:1px solid #b7c8d0;border-radius:7px}input{width:100%}button{background:#082331;color:white;cursor:pointer}button:disabled{opacity:.5;cursor:default}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid #e3eaed}.scroll{overflow:auto}[hidden]{display:none!important}#message{white-space:pre-wrap}button:focus-visible,input:focus-visible{outline:3px solid #6b9b00}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}.kpi{padding:18px;background:#f3f6f8;border:1px solid #dce5e9;border-radius:10px}.kpi strong{display:block;font-size:26px;margin-top:8px}.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.filters label{flex:1;min-width:160px;margin:0}select{width:100%;padding:12px;border:1px solid #b7c8d0;border-radius:7px;background:white;font:inherit}dialog{border:1px solid #dce5e9;border-radius:12px;max-width:90vw;overflow-wrap:anywhere;padding:24px}dialog::backdrop{background:#08233188}
 textarea{width:100%;padding:12px;border:1px solid #b7c8d0;border-radius:7px;font:inherit}
 details{margin:16px 0;padding:14px;border:1px solid #dce5e9;border-radius:8px}
@@ -16,6 +16,20 @@ details summary{cursor:pointer;font-weight:700}
 .login-password input{min-width:0}
 .login-password button{flex-shrink:0}
 #loginFailure{color:#8c2626}
+#communication{padding:18px;background:#f8faf9;border-color:#dbe5e1}
+.communication-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.communication-head h2{margin:8px 0}.communication-head small{font-size:.55em;color:#52675f}
+#communicationTabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid #dbe5e1;margin:4px 0 16px}
+#communicationTabs button{background:transparent;color:#14352c;border:1px solid transparent;padding:8px}
+#communicationTabs button[aria-pressed=true]{background:white;border-bottom-color:#087047;font-weight:bold}
+.communication-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
+.communication-card{background:white;border:1px solid #dbe5e1;border-radius:10px;padding:13px}
+.communication-card h3{margin:0 0 12px}.communication-card button{background:#096343}
+#communicationTemplateList{display:grid;gap:4px}
+#communicationTemplateList button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:white;color:#123e30;border-color:#e1e9e5}
+#communicationTemplateList button[aria-pressed=true]{background:#e6f4ee;border-color:#9fc4b0}
+#communicationTemplateList small{background:#dff0e5;border-radius:9px;padding:2px 6px}
+#communicationEvents input{width:auto}.mail-preview-frame{display:block;width:100%;height:520px;border:1px solid #dce5e9;border-radius:8px;margin:12px 0}
 </style></head><body><header>DROP<span> ADMIN</span></header><main><p id="message" role="status" aria-live="polite">Sprawdzanie konfiguracji…</p><section id="login" hidden><h1>Logowanie administratora</h1><p id="loginFailure" role="alert" hidden></p>
 <form id="form"><label>E-mail<input id="email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
 <label for="password">Hasło</label><div class="login-password">
@@ -29,7 +43,60 @@ details summary{cursor:pointer;font-weight:700}
 </div>
 <p id="queueMessage" role="status"></p>
 <div id="queueGroups"></div>
-</div><div class="kpis"><div class="kpi">Zamówienia<strong id="kpiCount">0</strong></div><div class="kpi">Wartość bez anulowanych<strong id="kpiValue">0 zł</strong></div><div class="kpi">Opłacone bez anulowanych<strong id="kpiPaid">0 zł</strong></div><div class="kpi">Nowe<strong id="kpiNew">0</strong></div></div><div class="filters"><label>Sklep<select id="storeFilter"><option value="">Wszystkie</option></select></label><label>Realizacja<select id="statusFilter"><option value="">Wszystkie</option><option value="new">Nowe</option><option value="processing">W realizacji</option><option value="shipped">Wysłane</option><option value="delivered">Dostarczone</option><option value="cancelled">Anulowane</option></select></label><label>Numer zamówienia<input id="searchOrder" type="search" placeholder="Wyszukaj numer zamówienia" maxlength="36"></label></div><h2>Zamówienia</h2><button id="refresh">Odśwież</button> <button id="logout">Wyloguj</button><p id="summary" role="status"></p><div class="scroll"><table><thead><tr><th>Numer źródłowy</th><th>Sklep</th><th>Data</th><th>Wartość</th><th>Płatność</th><th>Realizacja</th><th>Akcje</th></tr></thead><tbody id="rows"></tbody></table></div><p><button id="previousPage" type="button">Poprzednia</button> <button id="nextPage" type="button">Następna</button></p></section>
+</div><div class="kpis"><div class="kpi">Zamówienia<strong id="kpiCount">0</strong></div><div class="kpi">Wartość bez anulowanych<strong id="kpiValue">0 zł</strong></div><div class="kpi">Opłacone bez anulowanych<strong id="kpiPaid">0 zł</strong></div><div class="kpi">Nowe<strong id="kpiNew">0</strong></div></div><div class="filters"><label>Sklep<select id="storeFilter"><option value="">Wszystkie</option></select></label><label>Realizacja<select id="statusFilter"><option value="">Wszystkie</option><option value="new">Nowe</option><option value="processing">W realizacji</option><option value="shipped">Wysłane</option><option value="delivered">Dostarczone</option><option value="cancelled">Anulowane</option></select></label><label>Numer zamówienia<input id="searchOrder" type="search" placeholder="np. CP-000001 lub UUID" maxlength="36"></label></div><h2>Zamówienia</h2><button id="refresh">Odśwież</button> <button id="logout">Wyloguj</button><p id="summary" role="status"></p><div class="scroll"><table><thead><tr><th>Numer zamówienia</th><th>Sklep</th><th>Data</th><th>Wartość</th><th>Płatność</th><th>Realizacja</th><th>Akcje</th></tr></thead><tbody id="rows"></tbody></table></div><p><button id="previousPage" type="button">Poprzednia</button> <button id="nextPage" type="button">Następna</button></p><details id="communication">
+<summary>Komunikacja</summary>
+<div class="communication-head"><h2>Komunikacja <small>HTML 2.2</small></h2>
+<label>Sklep<select id="communicationStore"></select></label></div>
+<nav id="communicationTabs" aria-label="Centrum komunikacji">
+<button type="button" data-tab="templates" aria-pressed="true">Szablony</button>
+<button type="button" data-tab="settings" aria-pressed="false">Ustawienia sklepu</button>
+<button type="button" data-tab="automatic" aria-pressed="false">Automatyzacja</button>
+<button type="button" data-tab="history" aria-pressed="false">Historia wysyłek</button>
+<button type="button" data-tab="stats" aria-pressed="false">Statystyki</button>
+</nav>
+<p id="communicationStatus" role="status"></p>
+<div id="communicationTemplates" data-communication-view="templates" class="communication-grid">
+<div class="communication-card"><h3>Szablony wiadomości</h3><div id="communicationTemplateList"></div></div>
+<div class="communication-card"><h3>Podgląd szablonu</h3>
+<label>Zdarzenie zamówienia<select id="communicationExample"><option value="">Przykładowy podgląd</option></select></label>
+<iframe id="communicationPreview" class="mail-preview-frame" title="Podgląd wiadomości" sandbox referrerpolicy="no-referrer"></iframe>
+<button id="communicationTest" type="button" disabled>Wyślij testową wiadomość</button>
+<p id="communicationTestStatus" role="status"></p>
+</div></div>
+<form id="communicationForm" novalidate hidden>
+<div data-communication-view="settings" hidden class="communication-grid">
+<div class="communication-card"><h3>Branding sklepu</h3>
+<label>Nazwa nadawcy<input name="brand_name" required maxlength="80"></label>
+<label>Prefiks zamówień<input name="order_prefix" maxlength="6" pattern="[A-Za-z]{2,6}"></label>
+<label>Hasło marki<input name="tagline" maxlength="100"></label>
+<label>Kolor główny<input name="color" type="color" required></label>
+<label>Kolor dodatkowy<input name="accent" type="color" required></label>
+<label>Adres HTTPS logo<input name="logo" type="url" maxlength="1000"></label>
+</div>
+<div class="communication-card"><h3>Kontakt i produkty</h3>
+<label>E-mail obsługi<input name="email" type="email" maxlength="254"></label>
+<label>Telefon obsługi<input name="phone" type="tel" maxlength="30"></label>
+<label>Strona kontaktowa<input name="website" type="url" maxlength="1000"></label>
+<label>Adres HTTPS do oceny zakupów<input name="review_url" type="url" maxlength="1000"></label>
+<label>Zdjęcia produktów (w każdym wierszu SKU i adres HTTPS)<textarea name="images" rows="5"></textarea></label>
+<button type="submit">Zapisz ustawienia sklepu</button>
+</div></div>
+<div data-communication-view="automatic" hidden class="communication-card"><h3>Automatyczne zdarzenia</h3>
+<p>Nowe zdarzenia trafiają do kolejki dla tego sklepu. W Preview wszystkie wiadomości trafiają na akcesoriapro@gmail.com, a kolejkę obsługuje zalogowany panel.</p>
+<fieldset id="communicationEvents"><legend>Włącz automatyczną wysyłkę</legend></fieldset>
+<button type="submit">Zapisz automatyzację</button></div>
+</form>
+<div data-communication-view="history" hidden><h3>Historia wysyłek sklepu</h3>
+<button id="communicationRefresh" type="button">Odśwież historię</button>
+<p id="communicationEmpty" hidden>Brak wysyłek dla tego sklepu.</p>
+<div class="scroll"><table><thead><tr><th>Zamówienie</th><th>Wiadomość</th><th>Status</th><th>Odbiorca</th>
+<th>Data</th><th>Próby</th><th>Ostatni błąd</th><th>HTML</th><th>Akcje</th></tr></thead><tbody id="communicationHistory"></tbody></table></div>
+</div>
+<div data-communication-view="stats" hidden><h3>Statystyki wysyłek</h3><div id="communicationStats" class="kpis"></div>
+<div class="scroll"><table><thead><tr><th>Wiadomość</th><th>Razem</th><th>W kolejce</th><th>Przyjęte</th><th>Błędy</th></tr></thead>
+<tbody id="communicationStatsRows"></tbody></table></div></div>
+</details>
+</section>
 <section id="operations" hidden><h2>Operacje sklepu</h2><label>Sklep<select id="operationsStore"></select></label><p id="operationsMessage" role="status"></p><div id="storeOperations"></div></section><dialog id="details"><h2 id="detailTitle"></h2><p id="detailSummary"></p><p id="dispatchReadiness" role="status" hidden></p>
 <div id="detailItems"></div>
 <div id="recipientDetails" hidden>
@@ -76,4 +143,4 @@ details summary{cursor:pointer;font-weight:700}
 <div id="orderMailEntries"></div>
 <button id="orderMailReload" type="button">Odśwież wiadomości</button>
 </details>
-<button id="closeDetails">Zamknij</button></dialog></main><script src="drop-admin-config.js"></script><script src="drop-admin-operations.js"></script><script src="drop-admin-queue.js"></script><script src="drop-admin.js"></script></body></html>
+<button id="closeDetails">Zamknij</button></dialog></main><script src="drop-admin-config.js"></script><script src="drop-admin-operations.js"></script><script src="drop-admin-queue.js"></script><script src="drop-mail-22.js"></script><script src="drop-admin-communication.js"></script><script src="drop-admin.js"></script></body></html>

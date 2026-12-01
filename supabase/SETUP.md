@@ -154,3 +154,31 @@ może je zmienić przed zapisaniem wysyłki. Adres e-mail jest informacją dla
 operatora.
 
 Scenariusz SQL: `supabase/tests/store_fulfillment_settings.sql`.
+
+### Komunikacja i HTML 2.2
+
+W Drop Admin otwórz **Komunikacja** i wybierz sklep. **Szablony** pokazują podgląd
+przykładowy lub zapisane dane rzeczywistego zdarzenia. Wysyłka testowa korzysta
+z wybranego zdarzenia i trafia wyłącznie na `akcesoriapro@gmail.com`.
+**Ustawienia sklepu** obejmują branding, kontakt, zdjęcia wg SKU i opcjonalny
+link do oceny zakupów. **Automatyzacja** steruje przyszłymi zdarzeniami.
+**Historia wysyłek** pokazuje 50 najnowszych wpisów z wersją i błędem.
+**Statystyki** obejmują wszystkie wpisy w kolejce danego sklepu.
+
+Krótki numer jest nadawany z jednej sekwencji i pozostaje stały.
+Checkout i Drop Admin zachowują dotychczasowe UUID oraz numery źródłowe.
+Migracja nadaje istniejącym zamówieniom krótkie numery bez ponownego
+tworzenia wiadomości. Status dostawy pobraniowej jest niezależny od
+statusu płatności.
+
+Zdarzenie i nowy wpis kolejki powstają w tej samej transakcji. Zalogowany,
+widoczny panel Preview pobiera gotowe wpisy i obsługuje ponowienia.
+Przy zamkniętym panelu wpisy oczekują w Supabase. Operacje nie wymagają
+harmonogramu ani dodatkowej usługi. Nadal obowiązują autoryzacja administratora,
+blokada odbiorcy i sprawdzenie bezpłatnego limitu Resend.
+
+Wersje HTML 2.0 i 2.1 pozostają dostępne dla zapisanych wpisów. HTML 2.2
+zapisuje dane z chwili zdarzenia, a przed pierwszą próbą utrwala temat,
+tekst i HTML. Zmiana konfiguracji sklepu oraz retry nie zmieniają zapisanej
+treści. Testy znajdują się w `supabase/tests/communication_22.sql`
+oraz `tests/customer-mail.test.cjs`.

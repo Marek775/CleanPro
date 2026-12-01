@@ -20,7 +20,7 @@ async function request(path,method='GET',body,access=token){
  return r.status===204?null:r.json()
 }
 const pageSize = 50;
-const orderColumns = 'id,source_order_number,store_id,created_at,total_grosz,currency,payment_status,fulfillment_status,' +
+const orderColumns = 'id,order_number,source_order_number,store_id,created_at,total_grosz,currency,payment_status,fulfillment_status,' +
  'checkout_delivery,checkout_payment_method,shipping_grosz,fee_grosz,discount_grosz,shipping_source,' +
  'shipping_revision,shipping_carrier,tracking_number,supplier_reference,stripe_test_started_at';
 const orderPath = '/rest/v1/orders?';
@@ -37,6 +37,7 @@ function sessionExpired(error) {
 }
 
 const queue = window.createDropAdminQueue({ request, storeName, openOrder, sessionExpired, shippingBlockerText });
+const communication = window.createDropCommunication({request, sendMail:sendOrderMail, openOrder, sessionExpired});
 const operations = window.createDropAdminOperations({
  request, money, labels, sessionExpired, onCaseChanged: queue.refresh
 });
@@ -56,6 +57,7 @@ function clear() {
  $('detailSummary').textContent = $('summary').textContent = '';
  operations.clear();
  queue.clear();
+ communication.clear();
  $('panel').hidden = true;
  $('login').hidden = false;
  $('password').value = '';
@@ -72,6 +74,7 @@ async function loadStores() {
  $('storeFilter').replaceChildren(new Option('Wszystkie',''),
   ...stores.map(store => new Option(store.name,store.id)));
  operations.setStores(stores);
+ communication.setStores(stores);
  queue.setStores(stores);
 }
 
@@ -80,7 +83,7 @@ async function load() {
  const query = new URLSearchParams({select:orderColumns,order:'created_at.desc,id.desc',limit:pageSize+1});
  const search = $('searchOrder').value.trim();
  let path = orderPath;
- if (search && !/^[a-f0-9-]{1,36}$/i.test(search)) {
+ if (search && !/^(?:[a-f0-9-]{1,36}|[a-z]{2,6}(?:-[0-9]{0,19})?)$/i.test(search)) {
   render([],false,'Wpisz numer zamówienia.');
   return;
  }
@@ -121,7 +124,7 @@ function render(rows,hasMore,feedback) {
  $('rows').replaceChildren();
  for (const order of rows) {
   const row = document.createElement('tr');
-  for (const value of [order.source_order_number || order.id,storeName(order.store_id),new Date(order.created_at).toLocaleString('pl-PL'),
+  for (const value of [order.order_number || order.source_order_number || order.id,storeName(order.store_id),new Date(order.created_at).toLocaleString('pl-PL'),
    money(order.total_grosz),labels[order.payment_status],labels[order.fulfillment_status]]) {
    const cell = document.createElement('td');
    cell.textContent = value;
@@ -372,6 +375,21 @@ function showRecipient(order, recipient, items, visible) {
  };
 }
 
+async function sendOrderMail(orderId, event, action) {
+  const response = await fetch('/api/customer-mail', {
+   method: 'POST',
+   headers: { apikey: cfg.publishableKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+   body: JSON.stringify({ orderId, event, action }),
+   cache: 'no-store',
+   redirect: 'error'
+  });
+  if (!response.ok) {
+   const result = await response.json().catch(() => null);
+   throw Object.assign(new Error('Mail request failed'), { status: response.status, code: result?.error });
+  }
+ }
+
+
 let orderMailTimer;
 
 function clearOrderMail() {
@@ -406,19 +424,6 @@ function bindOrderMail(orderId, visible, startOpen) {
  };
  let busy = false;
 
- async function send(event, action) {
-  const response = await fetch('/api/customer-mail', {
-   method: 'POST',
-   headers: { apikey: cfg.publishableKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-   body: JSON.stringify({ orderId, event, action }),
-   cache: 'no-store',
-   redirect: 'error'
-  });
-  if (!response.ok) {
-   const result = await response.json().catch(() => null);
-   throw Object.assign(new Error('Mail request failed'), { status: response.status, code: result?.error });
-  }
- }
 
  async function update(event, action) {
   if (!visible() || !panel.open || busy) return;
@@ -437,7 +442,7 @@ function bindOrderMail(orderId, visible, startOpen) {
    if (action) {
     feedback.delete(event);
     try {
-     await send(event, action);
+     await sendOrderMail(orderId, event, action);
     } catch (error) {
      if (!visible()) return;
      if (['unauthorized','forbidden'].includes(error.code) && sessionExpired(error)) return;
@@ -452,7 +457,7 @@ function bindOrderMail(orderId, visible, startOpen) {
    if (!visible() || !panel.open) return;
    const params = {p_order_id:orderId};
    const [messages, deliveries] = await Promise.all([
-    request('/rest/v1/rpc/drop_order_mail_previews','POST',params),
+    request('/rest/v1/rpc/drop_communication_previews','POST',params),
     request('/rest/v1/rpc/drop_order_mail_history','POST',params)
    ]);
    if (!visible() || !panel.open) return;
@@ -466,7 +471,7 @@ function bindOrderMail(orderId, visible, startOpen) {
     row.dataset.event = message.event;
     const delivery = deliveries.find(item => item.event === message.event);
     const heading = document.createElement('summary');
-    heading.textContent = (message.event === 'order_recorded' ? 'Zamówienie zapisane' : 'Paczka nadana') +
+    heading.textContent = (window.DropMail22.events[message.event]?.[0] || message.event) +
      (delivery ? ' · ' + states[delivery.status] : '');
     const meta = document.createElement('p');
     meta.textContent = 'Zapisano w trybie testowym · ' + formatDate(message.created_at);
@@ -475,11 +480,26 @@ function bindOrderMail(orderId, visible, startOpen) {
     const recipient = document.createElement('p');
     recipient.textContent = 'Odbiorca podglądu: ' + (message.recipient_email || 'Brak adresu e-mail');
     const subject = document.createElement('p');
-    subject.textContent = 'Temat: ' + message.subject;
+    const content = message.template_data ? window.DropMail22.render(message.template_data) : null;
+    subject.textContent = 'Temat: ' + (content?.subject || message.subject);
     const body = document.createElement('div');
     body.className = 'mail-body';
-    body.textContent = message.body;
+    body.textContent = content?.text || message.body;
     row.append(heading,meta,sender,recipient,subject,body);
+    if (content) {
+     const preview = document.createElement('details'), label = document.createElement('summary');
+     label.textContent = 'Podgląd HTML 2.2';
+     const frame = document.createElement('iframe');
+     frame.className = 'mail-preview-frame';
+     frame.title = 'Podgląd wiadomości';
+     frame.setAttribute('sandbox','');
+     frame.referrerPolicy = 'no-referrer';
+     preview.ontoggle = () => {
+      if (preview.open && !frame.hasAttribute('srcdoc')) window.showDropMailPreview(frame,message.template_data);
+     };
+     preview.append(label,frame);
+     row.append(preview);
+    }
 
     if (delivery) {
      const info = document.createElement('p');
@@ -558,7 +578,7 @@ async function details(order, feedback = '') {
    'Dostawa ' + money(order.shipping_grosz), 'Opłata ' + money(order.fee_grosz),
    'Rabat ' + money(order.discount_grosz));
  }
- $('detailTitle').textContent = 'Zamówienie ' + order.id;
+ $('detailTitle').textContent = 'Zamówienie ' + (order.order_number || order.id);
  $('detailSummary').textContent = summary.join(' · ');
  $('detailItems').textContent = 'Pobieranie pozycji…';
  $('detailHistory').replaceChildren();
@@ -739,6 +759,7 @@ $('form').addEventListener('submit',async event => {
   if (session !== generation) return;
   $('login').hidden = true;
   $('panel').hidden = false;
+  communication.start();
   msg('Zalogowano. Sesja nie jest zapisywana w przeglądarce.');
  } catch (error) {
   if (session !== generation) return;

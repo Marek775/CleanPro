@@ -106,6 +106,7 @@ module.exports = async function checkout(req, res) {
       return res.status(502).json({ error: 'invalid_receipt' });
     }
     const result = { orderId: receipt.orderId, totalGrosz: receipt.totalGrosz };
+    if (/^CP-[0-9]{6,19}$/.test(receipt.orderNumber ?? '')) result.orderNumber = receipt.orderNumber;
     if (body.payment === 'card' && process.env.DROP_STRIPE_SANDBOX === 'enabled') {
       try {
         if (!sandboxEnabled()) throw Error('Sandbox setup incomplete');
