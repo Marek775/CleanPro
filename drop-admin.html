@@ -1,46 +1,77 @@
-<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://uxyqmwhnthlgzkfgszav.supabase.co; frame-src 'self'; img-src https:; base-uri 'none'; form-action 'none'"><title>Drop Admin</title><link rel="stylesheet" href="drop-admin-finance.css"><style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#142d3b;font:15px system-ui}header{background:#082331;color:white;padding:22px 5%;font-size:23px;font-weight:bold}header span{color:#b9ef37}main{max-width:1200px;margin:auto;padding:28px 20px}section{background:white;border:1px solid #dce5e9;border-radius:12px;padding:24px;margin-bottom:16px}#login{max-width:440px;margin:40px auto}label{display:block;margin:14px 0}input,button{font:inherit;padding:12px;border:1px solid #b7c8d0;border-radius:7px}input{width:100%}button{background:#082331;color:white;cursor:pointer}button:disabled{opacity:.5;cursor:default}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}td,th{padding:12px;border-bottom:1px solid #e3eaed}.scroll{overflow:auto}[hidden]{display:none!important}#message{white-space:pre-wrap}button:focus-visible,input:focus-visible{outline:3px solid #6b9b00}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}.kpi{padding:18px;background:#f3f6f8;border:1px solid #dce5e9;border-radius:10px}.kpi strong{display:block;font-size:26px;margin-top:8px}.filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.filters label{flex:1;min-width:160px;margin:0}select{width:100%;padding:12px;border:1px solid #b7c8d0;border-radius:7px;background:white;font:inherit}dialog{border:1px solid #dce5e9;border-radius:12px;max-width:90vw;overflow-wrap:anywhere;padding:24px}dialog::backdrop{background:#08233188}
-textarea{width:100%;padding:12px;border:1px solid #b7c8d0;border-radius:7px;font:inherit}
-details{margin:16px 0;padding:14px;border:1px solid #dce5e9;border-radius:8px}
-details summary{cursor:pointer;font-weight:700}
-.operation-entry{border-bottom:1px solid #e3eaed;padding:8px 0}
-.operation-entry p{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.operation-entry form{margin-bottom:8px}
-#workQueue{border-block:1px solid #dce5e9;padding:8px 0 14px;margin:16px 0}
-.queue-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.queue-entry code{overflow-wrap:anywhere}
-.queue-pagination{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-.mail-body{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
-.store-setting{white-space:pre-wrap;overflow-wrap:anywhere}
-.login-password{display:flex;align-items:stretch;gap:8px;margin:0 0 14px}
-.login-password input{min-width:0}
-.login-password button{flex-shrink:0}
-#loginFailure{color:#8c2626}
-#communication{padding:18px;background:#f8faf9;border-color:#dbe5e1}
-.communication-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.communication-head h2{margin:8px 0}.communication-head small{font-size:.55em;color:#52675f}
-#communicationTabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid #dbe5e1;margin:4px 0 16px}
-#communicationTabs button{background:transparent;color:#14352c;border:1px solid transparent;padding:8px}
-#communicationTabs button[aria-pressed=true]{background:white;border-bottom-color:#087047;font-weight:bold}
-.communication-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}
-.communication-card{background:white;border:1px solid #dbe5e1;border-radius:10px;padding:13px}
-.communication-card h3{margin:0 0 12px}.communication-card button{background:#096343}
-#communicationTemplateList{display:grid;gap:4px}
-#communicationTemplateList button{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:white;color:#123e30;border-color:#e1e9e5}
-#communicationTemplateList button[aria-pressed=true]{background:#e6f4ee;border-color:#9fc4b0}
-#communicationTemplateList small{background:#dff0e5;border-radius:9px;padding:2px 6px}
-#communicationEvents input{width:auto}.mail-preview-frame{display:block;width:100%;height:520px;border:1px solid #dce5e9;border-radius:8px;margin:12px 0}
-</style></head><body><header>DROP<span> ADMIN</span></header><main><p id="message" role="status" aria-live="polite">Sprawdzanie konfiguracji…</p><section id="login" hidden><h1>Logowanie administratora</h1><p id="loginFailure" role="alert" hidden></p>
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://uxyqmwhnthlgzkfgszav.supabase.co; frame-src 'self'; img-src https:; base-uri 'none'; form-action 'none'"><title>Drop Admin</title><link rel="stylesheet" href="drop-admin-finance.css"><link rel="stylesheet" href="drop-admin-shell.css"></head>
+<body>
+<a class="skip-link" href="#workspace">Przejdź do treści</a>
+<div id="adminShell" hidden>
+<aside id="adminSidebar" class="sidebar" aria-label="Panel boczny">
+ <div class="brand"><span data-icon="bag"></span><strong>Drop Admin</strong></div>
+ <nav id="adminNavigation" aria-label="Główna nawigacja">
+  <button type="button" data-route="dashboard"><span data-icon="home"></span>Pulpit</button>
+  <button id="salesNav" type="button" data-route="orders"><span data-icon="cart"></span>Zamówienia<span id="sidebarOrders" class="nav-count" hidden></span></button>
+  <button id="financeNav" type="button" data-route="finance"><span data-icon="chart"></span>Centrum finansowe</button>
+  <button type="button" data-route="marketing"><span data-icon="megaphone"></span>Marketing</button>
+  <div class="nav-divider"></div>
+  <button type="button" data-route="operations"><span data-icon="layers"></span>Operacje sklepu</button>
+  <button type="button" data-route="logistics"><span data-icon="truck"></span>Logistyka</button>
+  <button type="button" data-route="suppliers"><span data-icon="users"></span>Dostawcy</button>
+  <button type="button" data-route="inventory"><span data-icon="box"></span>Magazyn</button>
+  <button type="button" data-route="cases"><span data-icon="return"></span>Zwroty i reklamacje</button>
+  <div class="nav-divider"></div>
+  <button type="button" data-route="communication"><span data-icon="mail"></span>Komunikacja</button>
+  <button type="button" data-route="settings"><span data-icon="settings"></span>Ustawienia</button>
+ </nav>
+ <label class="active-store"><span data-icon="store"></span><span>Aktywny sklep<select id="activeStore"></select></span></label>
+</aside>
+<button id="sidebarOverlay" type="button" aria-label="Zamknij menu" hidden></button>
+<header class="topbar">
+ <div class="mobile-brand"><button id="hamburger" class="icon-button" type="button" aria-label="Otwórz menu" aria-controls="adminSidebar" aria-expanded="false"><span data-icon="menu"></span></button><div class="brand"><span data-icon="bag"></span><strong>Drop Admin</strong></div></div>
+ <form id="globalSearch" role="search"><span data-icon="search"></span><input id="globalSearchInput" type="search" aria-label="Szukaj zamówienia" placeholder="Szukaj zamówienia po numerze…" maxlength="36" required></form>
+ <div class="top-actions">
+  <button id="mobileSearch" class="icon-button" type="button" aria-label="Szukaj zamówienia" aria-controls="globalSearch" aria-expanded="false"><span data-icon="search"></span></button>
+  <button id="notificationNav" class="icon-button" type="button" aria-label="Powiadomienia"><span data-icon="bell"></span><span id="notificationDot" hidden></span></button>
+  <button id="profileNav" class="profile-button" type="button" aria-haspopup="dialog"><span class="avatar" id="adminAvatar">A</span><span class="profile-label"><strong id="adminProfileName">Administrator</strong><small>Panel testowy</small></span><span class="profile-chevron" data-icon="chevron"></span><span class="sr-only">Profil</span></button>
+ </div>
+</header>
+<nav class="mobile-nav" aria-label="Dolna nawigacja">
+ <button type="button" data-route="dashboard"><span data-icon="home"></span>Pulpit</button>
+ <button type="button" data-route="orders"><span data-icon="cart"></span>Zamówienia</button>
+ <button type="button" data-route="finance"><span data-icon="chart"></span>Finanse</button>
+ <button type="button" data-route="operations"><span data-icon="layers"></span>Operacje</button>
+ <button id="moreNav" type="button" aria-controls="adminSidebar" aria-expanded="false"><span data-icon="menu"></span>Więcej</button>
+</nav>
+</div>
+<main id="workspace" tabindex="-1">
+<p id="message" role="status" aria-live="polite">Sprawdzanie konfiguracji…</p>
+<section id="login" class="login-card" hidden>
+<div class="brand login-brand"><span data-icon="bag"></span><strong>Drop Admin</strong></div>
+<h1>Logowanie administratora</h1><p id="loginFailure" role="alert" hidden></p>
 <form id="form"><label>E-mail<input id="email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
 <label for="password">Hasło</label><div class="login-password">
 <input id="password" name="password" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
 <button id="togglePassword" type="button" aria-controls="password" aria-label="Pokaż hasło" aria-pressed="false">Pokaż</button>
 </div><button id="submit">Zaloguj</button></form></section>
-<nav id="adminNavigation" aria-label="Główna nawigacja" hidden>
-<button id="salesNav" type="button" aria-controls="panel" aria-current="page">Centrum sprzedaży</button>
-<button id="financeNav" type="button" aria-controls="financePanel">Centrum finansowe</button>
-<button id="financeLogout" type="button">Wyloguj</button>
-</nav>
+<section id="dashboardPanel" class="dashboard" hidden aria-labelledby="dashboardHeading">
+ <div class="dash-heading">
+  <div><h1 id="dashboardHeading" tabindex="-1">Centrum zarządzania</h1><p>Sprzedaż · Logistyka · Finanse · Marketing</p></div>
+  <div class="dash-period">
+   <nav id="periodPresets" aria-label="Okres raportu">
+    <button type="button" data-days="1" aria-pressed="false">Dzisiaj</button><button type="button" data-days="7" aria-pressed="false">7 dni</button><button type="button" data-days="30" aria-pressed="true">30 dni</button><button type="button" data-days="month" aria-pressed="false">Ten miesiąc</button>
+   </nav>
+   <details id="periodCustom"><summary><span data-icon="calendar"></span><span id="periodLabel">Okres raportu</span><span data-icon="chevron"></span></summary>
+    <form id="periodForm"><label>Od<input type="date" id="dashboardFrom" required></label><label>Do<input type="date" id="dashboardTo" required></label><button type="submit">Zastosuj</button></form>
+   </details>
+  </div>
+ </div>
+ <p id="dashboardFeedback" role="status" hidden></p>
+ <div id="dashboardKpis" class="dash-kpis" aria-busy="false"></div>
+ <div class="dash-grid dash-charts">
+  <article class="dash-card"><h2>Sprzedaż i wynik</h2><div id="dashboardTrend"></div></article>
+  <article class="dash-card"><h2>Struktura kosztów</h2><div id="dashboardCosts"></div></article>
+ </div>
+ <div class="dash-grid dash-lower">
+  <article class="dash-card dash-recent"><div class="card-heading"><h2>Ostatnie zamówienia</h2><button class="text-button" type="button" data-route="orders">Zobacz wszystkie <span data-icon="arrow"></span></button></div><div id="dashboardRecent"></div></article>
+  <article id="dashboardAlertsCard" class="dash-card" tabindex="-1"><div class="card-heading"><h2><span data-icon="alert"></span>Alerty <span id="dashboardAlertCount" class="alert-count" hidden></span></h2></div><div id="dashboardAlerts"></div></article>
+ </div>
+</section>
 <section id="financePanel" hidden aria-labelledby="financeHeading">
 <div class="fin-heading"><h1 id="financeHeading" tabindex="-1">Centrum finansowe</h1><span class="fin-tag">Dane testowe · Preview</span></div>
 <form id="financeFilters" class="fin-filter">
@@ -62,19 +93,21 @@ details summary{cursor:pointer;font-weight:700}
 </nav>
 <p id="financeMessage" role="status"></p><div id="financeContent" aria-busy="false"></div>
 </section>
-<section id="panel" hidden><h1>Centrum sprzedaży</h1><p>Środowisko testowe · KPI dotyczą bieżącej strony zamówień</p><div id="workQueue" aria-labelledby="queueHeading">
-<h2 id="queueHeading">Do obsłużenia</h2>
+<section id="logisticsPanel" class="workspace-panel" hidden><div class="page-heading"><h1 id="queueHeading" tabindex="-1">Logistyka</h1></div><div id="workQueue" class="surface" aria-labelledby="queueHeading">
+<h2>Do obsłużenia</h2>
 <div class="filters">
 <label>Sklep w kolejce<select id="queueStore"><option value="">Wszystkie</option></select></label>
 <button id="queueRefresh" type="button">Odśwież kolejkę</button>
 </div>
 <p id="queueMessage" role="status"></p>
 <div id="queueGroups"></div>
-</div><div class="kpis"><div class="kpi">Zamówienia<strong id="kpiCount">0</strong></div><div class="kpi">Wartość bez anulowanych<strong id="kpiValue">0 zł</strong></div><div class="kpi">Opłacone bez anulowanych<strong id="kpiPaid">0 zł</strong></div><div class="kpi">Nowe<strong id="kpiNew">0</strong></div></div><div class="filters"><label>Sklep<select id="storeFilter"><option value="">Wszystkie</option></select></label><label>Realizacja<select id="statusFilter"><option value="">Wszystkie</option><option value="new">Nowe</option><option value="processing">W realizacji</option><option value="shipped">Wysłane</option><option value="delivered">Dostarczone</option><option value="cancelled">Anulowane</option></select></label><label>Numer zamówienia<input id="searchOrder" type="search" placeholder="np. CP-000001 lub UUID" maxlength="36"></label></div><h2>Zamówienia</h2><button id="refresh">Odśwież</button> <button id="logout">Wyloguj</button><p id="summary" role="status"></p><div class="scroll"><table><thead><tr><th>Numer zamówienia</th><th>Sklep</th><th>Data</th><th>Wartość</th><th>Płatność</th><th>Realizacja</th><th>Akcje</th></tr></thead><tbody id="rows"></tbody></table></div><p><button id="previousPage" type="button">Poprzednia</button> <button id="nextPage" type="button">Następna</button></p><p id="communicationAlert" role="status" hidden></p>
+</div></section>
+<section id="panel" class="workspace-panel" hidden><div class="page-heading"><div><h1 id="salesHeading" tabindex="-1">Centrum sprzedaży</h1><p>KPI dotyczą bieżącej strony zamówień.</p></div><button id="refresh" type="button"><span data-icon="refresh"></span>Odśwież</button></div><div class="kpis"><div class="kpi">Zamówienia<strong id="kpiCount">0</strong></div><div class="kpi">Wartość bez anulowanych<strong id="kpiValue">0 zł</strong></div><div class="kpi">Opłacone bez anulowanych<strong id="kpiPaid">0 zł</strong></div><div class="kpi">Nowe<strong id="kpiNew">0</strong></div></div><div class="surface"><div class="filters"><label>Sklep<select id="storeFilter"><option value="">Wszystkie</option></select></label><label>Realizacja<select id="statusFilter"><option value="">Wszystkie</option><option value="new">Nowe</option><option value="processing">W realizacji</option><option value="shipped">Wysłane</option><option value="delivered">Dostarczone</option><option value="cancelled">Anulowane</option></select></label><label>Numer zamówienia<input id="searchOrder" type="search" placeholder="np. CP-000001 lub UUID" maxlength="36"></label></div><h2>Zamówienia</h2><p id="summary" role="status"></p><div class="scroll"><table><thead><tr><th>Numer zamówienia</th><th>Sklep</th><th>Data</th><th>Wartość</th><th>Płatność</th><th>Realizacja</th><th>Akcje</th></tr></thead><tbody id="rows"></tbody></table></div><p><button id="previousPage" type="button">Poprzednia</button> <button id="nextPage" type="button">Następna</button></p></div></section>
+<section id="communicationPanel" class="workspace-panel" hidden><p id="communicationAlert" role="status" hidden></p>
 <button id="communicationErrors" type="button" hidden>Pokaż błędy wysyłek</button>
 <details id="communication">
 <summary>Komunikacja</summary>
-<div class="communication-head"><h2>Komunikacja <small>HTML 2.2</small></h2>
+<div class="communication-head"><h1 id="communicationHeading" tabindex="-1">Centrum komunikacji</h1>
 <label>Sklep<select id="communicationStore"></select></label></div>
 <nav id="communicationTabs" aria-label="Centrum komunikacji">
 <button type="button" data-tab="templates" aria-pressed="true">Szablony</button>
@@ -133,7 +166,9 @@ details summary{cursor:pointer;font-weight:700}
 <tbody id="communicationStatsRows"></tbody></table></div></div>
 </details>
 </section>
-<section id="operations" hidden><h2>Operacje sklepu</h2><label>Sklep<select id="operationsStore"></select></label><p id="operationsMessage" role="status"></p><div id="storeOperations"></div></section><dialog id="details"><h2 id="detailTitle"></h2><p id="detailSummary"></p><p id="dispatchReadiness" role="status" hidden></p>
+<section id="operations" class="workspace-panel" hidden><div class="page-heading"><h1 id="operationsHeading" tabindex="-1">Operacje sklepu</h1></div><div class="surface"><label>Sklep<select id="operationsStore"></select></label><p id="operationsMessage" role="status"></p><div id="storeOperations"></div></div></section>
+<dialog id="profileDialog" aria-labelledby="profileHeading"><div class="dialog-heading"><h2 id="profileHeading">Profil administratora</h2><button id="closeProfile" type="button" class="icon-button" aria-label="Zamknij profil"><span data-icon="x"></span></button></div><p id="profileEmail"></p><button id="logout" type="button">Wyloguj</button></dialog>
+<dialog id="details" aria-labelledby="detailTitle"><div class="dialog-heading"><h2 id="detailTitle"></h2><button id="closeDetails" type="button" class="icon-button" aria-label="Zamknij szczegóły"><span data-icon="x"></span></button></div><p id="detailSummary"></p><p id="dispatchReadiness" role="status" hidden></p>
 <div id="detailItems"></div>
 <div id="recipientDetails" hidden>
 <h3>Dane odbiorcy</h3>
@@ -184,4 +219,4 @@ details summary{cursor:pointer;font-weight:700}
 <div id="orderMailEntries"></div>
 <button id="orderMailReload" type="button">Odśwież wiadomości</button>
 </details>
-<button id="closeDetails">Zamknij</button></dialog></main><script src="drop-admin-config.js"></script><script src="drop-admin-operations.js"></script><script src="drop-admin-queue.js"></script><script src="drop-mail-22.js"></script><script src="drop-admin-communication.js"></script><script src="drop-admin-finance.js"></script><script src="drop-admin.js"></script></body></html>
+</dialog></main><script src="drop-admin-config.js"></script><script src="drop-admin-operations.js"></script><script src="drop-admin-queue.js"></script><script src="drop-mail-22.js"></script><script src="drop-admin-communication.js"></script><script src="drop-admin-finance.js"></script><script src="drop-admin-shell.js"></script><script src="drop-admin.js"></script></body></html>

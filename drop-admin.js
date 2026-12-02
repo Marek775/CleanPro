@@ -36,28 +36,91 @@ function sessionExpired(error) {
  return true;
 }
 
-const queue = window.createDropAdminQueue({ request, storeName, openOrder, sessionExpired, shippingBlockerText });
+const dashboard = window.createDropDashboard({request,storeName,labels,openOrder,sessionExpired});
+const queue = window.createDropAdminQueue({
+ request,storeName,openOrder,sessionExpired,shippingBlockerText,onSummary:dashboard.setQueue
+});
 const communication = window.createDropCommunication({request, sendMail:sendOrderMail, openOrder, sessionExpired});
 const finance = window.createDropFinance({request,storeName,sessionExpired,openOrder});
 const operations = window.createDropAdminOperations({
  request, labels, sessionExpired, onCaseChanged: queue.refresh, openFinance
 });
 
+const pages = {
+ dashboard:['dashboardPanel','dashboardHeading'], orders:['panel','salesHeading'],
+ finance:['financePanel','financeHeading'], marketing:['financePanel','financeHeading','marketing'],
+ 'financial-orders':['financePanel','financeHeading','orders'],
+ 'financial-entries':['financePanel','financeHeading','entries'],
+ logistics:['logisticsPanel','queueHeading'], cases:['logisticsPanel','queueHeading'],
+ operations:['operations','operationsHeading'], suppliers:['operations','operationsHeading'],
+ inventory:['operations','operationsHeading'], settings:['operations','operationsHeading'],
+ communication:['communicationPanel','communicationHeading']
+};
+const pageTitles = {
+ logistics:'Logistyka',cases:'Zwroty i reklamacje',operations:'Operacje sklepu',
+ suppliers:'Dostawcy',inventory:'Magazyn',settings:'Ustawienia'
+};
+let route = '';
+
 function openFinance(store) {
- if (!token) return;
- $('panel').hidden = true;
- $('salesNav').removeAttribute('aria-current');
- $('financeNav').setAttribute('aria-current','page');
- finance.open(store);
- $('financeHeading').focus();
+ navigate('finance',store);
 }
 
-function showSales() {
- finance.close();
- $('financeNav').removeAttribute('aria-current');
- $('salesNav').setAttribute('aria-current','page');
- $('panel').hidden = false;
+function navigate(next, store) {
+ if (!token || !Object.hasOwn(pages,next)) return;
+ const [panel,heading,financeTab] = pages[next];
+ const previous=route;
+ if (route==='dashboard' && next!==route) dashboard.close();
+ if (route==='communication' && next!==route) $('communication').open=false;
+ if (panel!=='financePanel' && pages[route]?.[0]==='financePanel') finance.close();
+ for (const id of new Set(Object.values(pages).map(page=>page[0]))) $(id).hidden=id!==panel;
+ route=next;
+ window.DropAdminShell.route(next.startsWith('financial-')?'finance':next);
+ if (panel==='financePanel') {
+  if (next.startsWith('financial-')) {
+   store=$('activeStore').value;
+   $('financeFrom').value=$('dashboardFrom').defaultValue;
+   $('financeTo').value=$('dashboardTo').defaultValue;
+   $('financeSku').value=$('financeStatus').value='';
+  }
+  finance.open(store,financeTab);
+ }
+ if (next==='dashboard' && previous!==next) dashboard.open();
+ if (next==='communication') $('communication').open=true;
+ if (panel==='operations') {
+  $(heading).textContent=pageTitles[next];
+  operations.focus(next==='operations'?'':next);
+ }
+ if (panel==='logisticsPanel') {
+  $(heading).textContent=pageTitles[next];
+  queue.focus(next==='cases'?'cases':'');
+ }
+ window.scrollTo(0,0);
+ $('workspace').scrollTo(0,0);
+ $(heading).focus({preventScroll:true});
 }
+
+window.DropAdminShell.mount({navigate,search(text) {
+ $('searchOrder').value=text;
+ navigate('orders');
+ filterChanged();
+}});
+
+$('activeStore').onchange=()=>{
+ const store=$('activeStore').value;
+ dashboard.setStore(store);
+ $('storeFilter').value=$('queueStore').value=$('financeStore').value=store;
+ filterChanged();
+ $('financeStore').dispatchEvent(new Event('change'));
+ $('queueStore').dispatchEvent(new Event('change'));
+ for (const id of ['operationsStore','communicationStore']) {
+  const field=$(id), next=store || field.options[0]?.value || '';
+  if (field.value!==next) {
+   field.value=next;
+   field.dispatchEvent(new Event('change'));
+  }
+ }
+};
 
 function clear() {
  clearRecipient();
@@ -76,8 +139,12 @@ function clear() {
  queue.clear();
  communication.clear();
  finance.clear();
- $('adminNavigation').hidden = true;
- $('panel').hidden = true;
+ dashboard.clear();
+ window.DropAdminShell.signOut();
+ $('activeStore').replaceChildren();
+ $('searchOrder').value=$('statusFilter').value='';
+ for (const [panel] of Object.values(pages)) $(panel).hidden=true;
+ route='';
  $('login').hidden = false;
  $('password').value = '';
  setPasswordVisible(false);
@@ -92,6 +159,8 @@ async function loadStores() {
  if (current.length) render(current,!$('nextPage').disabled);
  $('storeFilter').replaceChildren(new Option('Wszystkie',''),
   ...stores.map(store => new Option(store.name,store.id)));
+ $('activeStore').replaceChildren(new Option('Wszystkie sklepy',''),
+  ...stores.map(store=>new Option(store.name,store.id)));
  operations.setStores(stores);
  communication.setStores(stores);
  finance.setStores(stores);
@@ -144,10 +213,15 @@ function render(rows,hasMore,feedback) {
  $('rows').replaceChildren();
  for (const order of rows) {
   const row = document.createElement('tr');
-  for (const value of [order.order_number || order.source_order_number || order.id,storeName(order.store_id),new Date(order.created_at).toLocaleString('pl-PL'),
-   money(order.total_grosz),labels[order.payment_status],labels[order.fulfillment_status]]) {
+  for (const value of [order.order_number || order.source_order_number || order.id,storeName(order.store_id),
+   new Date(order.created_at).toLocaleString('pl-PL'),money(order.total_grosz)]) {
    const cell = document.createElement('td');
    cell.textContent = value;
+   row.append(cell);
+  }
+  for (const state of [order.payment_status,order.fulfillment_status]) {
+   const cell=document.createElement('td');
+   cell.append(window.DropAdminShell.badge(state,labels[state]));
    row.append(cell);
   }
   const cell = document.createElement('td'), button = document.createElement('button');
@@ -657,6 +731,7 @@ async function details(order, feedback = '') {
  const setBusy = busy => { save.disabled = $('saveShipping').disabled = busy; };
  const reload = async message => {
   const [updated] = await Promise.all([getOrder(order.id),load()]);
+  if (message && visible()) dashboard.refresh();
   if (visible()) {
    if (updated) await details(updated,message);
    else dialog.close();
@@ -825,10 +900,10 @@ $('form').addEventListener('submit',async event => {
   await Promise.all([loadStores(),load()]);
   if (session !== generation) return;
   $('login').hidden = true;
-  $('adminNavigation').hidden = false;
-  showSales();
+  window.DropAdminShell.signIn(auth.user?.email);
+  navigate('dashboard');
   communication.start();
-  msg('Zalogowano. Sesja nie jest zapisywana w przeglądarce.');
+  msg('');
  } catch (error) {
   if (session !== generation) return;
   clear();
@@ -852,8 +927,5 @@ $('refresh').onclick = () => {
  operations.refresh();
  queue.refresh();
 };
-$('financeNav').onclick=()=>openFinance();
-$('salesNav').onclick=showSales;
-$('financeLogout').onclick=()=>$('logout').click();
 $('logout').onclick=async()=>{const old=token;clear();msg('Wylogowano lokalnie.');try{if(old)await request('/auth/v1/logout?scope=local','POST',undefined,old)}catch{}};
 })();

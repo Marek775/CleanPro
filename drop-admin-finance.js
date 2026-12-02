@@ -290,15 +290,19 @@
     p_sku:$('financeSku').value.trim() || null,p_status:$('financeStatus').value || null};
   }
 
-  function showTab(next) {
+  function selectTab(next) {
    view=next;
    page=0;
    for (const tab of tabs) tab.setAttribute('aria-pressed',String(tab.dataset.finance===next));
+  }
+  function showTab(next) {
+   selectTab(next);
    refresh();
   }
 
-  function open(store) {
-   if (store) selector.value=store;
+  function open(store, tab) {
+   if (store!==undefined) selector.value=store;
+   if (tab) selectTab(tab);
    active=true;
    $('financePanel').hidden=false;
    updateScope();

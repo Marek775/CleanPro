@@ -9,7 +9,7 @@
   ready: 'Gotowe do wysyłki',
   cases: 'Zwroty i reklamacje do obsłużenia'
  };
- window.createDropAdminQueue = ({ request, storeName, openOrder, sessionExpired, shippingBlockerText }) => {
+ window.createDropAdminQueue = ({ request, storeName, openOrder, sessionExpired, shippingBlockerText, onSummary }) => {
   const store = document.getElementById('queueStore');
   const groups = document.getElementById('queueGroups');
   const message = document.getElementById('queueMessage');
@@ -88,8 +88,9 @@
    groups.inert = true;
    message.textContent = 'Pobieranie kolejki…';
    try {
+    const scope = store.value;
     const data = await request('/rest/v1/rpc/drop_logistics_work_queue','POST',{
-     p_store_id:store.value || null,p_new_page:pages.new,p_shipping_page:pages.shipping,
+     p_store_id:scope || null,p_new_page:pages.new,p_shipping_page:pages.shipping,
      p_ready_page:pages.ready,p_cases_page:pages.cases,p_overdue_page:pages.overdue
     });
     if (ticket !== version) return;
@@ -103,6 +104,7 @@
     }
     if (pageChanged) return refresh();
     for (const group of data) render(group);
+    onSummary?.(data,scope);
     message.textContent = data.some(group => group.total) ? '' : 'Brak zamówień do obsłużenia.';
    } catch (error) {
     if (ticket !== version || sessionExpired(error)) return;
@@ -128,11 +130,16 @@
   };
   return {
    refresh,
+   focus(kind) {
+    groups.dataset.focus=kind || '';
+    if (kind) sections.get(kind).heading.parentElement.open=true;
+   },
    setStores(stores) {
     active = true;
     store.replaceChildren(new Option('Wszystkie',''),...stores.map(item => new Option(item.name,item.id)));
     for (const [kind,title] of Object.entries(titles)) {
      const section = element('details');
+     section.dataset.queueGroup=kind;
      const heading = element('summary',title);
      const body = element('div');
      section.open = kind === 'new' || kind === 'overdue';

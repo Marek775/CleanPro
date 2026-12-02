@@ -65,7 +65,7 @@ const contexts = [
    await page.locator('#email').fill('tester@example.invalid');
    await page.locator('#password').fill('fixture-secret');
    await page.locator('#submit').click();
-   await page.getByRole('button',{name:'Centrum finansowe',exact:true}).click();
+   await page.locator('button[data-route=finance]:visible').click();
    await page.getByText('Wpływy potwierdzone',{exact:true}).waitFor();
    assert.equal(await page.locator('#financeFrom').inputValue().then(v=>/^\d{4}-\d{2}-\d{2}$/.test(v)),true);
    assert.equal(await page.locator('#financeNav').getAttribute('aria-current'),'page');
@@ -89,7 +89,7 @@ const contexts = [
    assert.match(await fs.readFile(await download.path(),'utf8'),/PLUS-XL/);
    await page.getByRole('button',{name:'Sklepy',exact:true}).click();
    await page.getByRole('columnheader',{name:/wynik operacyjny/i}).waitFor();
-   await page.getByRole('button',{name:'Marketing',exact:true}).click();
+   await page.locator('#financeTabs').getByRole('button',{name:'Marketing',exact:true}).click();
    await page.getByText('Promocja zimowa',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Rejestr kosztów',exact:true}).click();
    await page.getByText('Dodaj koszt sklepu',{exact:true}).click();
@@ -122,7 +122,7 @@ const contexts = [
    assert.ok(dimensions.documentWidth<=dimensions.viewportWidth+1,JSON.stringify(dimensions));
    assert.ok(dimensions.kpiWidth>90);
    assert.deepEqual(failures,[]);
-   await page.getByRole('button',{name:'Centrum sprzedaży',exact:true}).click();
+   await page.locator('nav button[data-route=orders]:visible').click();
    await page.getByRole('heading',{name:'Centrum sprzedaży',exact:true}).waitFor();
    console.log(name+' passed');
    await page.close();

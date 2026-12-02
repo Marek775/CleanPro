@@ -154,6 +154,7 @@
    }
 
    const fulfillment = section(root,'Ustawienia realizacji');
+   fulfillment.dataset.operation='settings';
    if (settings) {
     fulfillment.append(text('Domyślna trasa dotyczy nowych zamówień. Możesz ją zmienić w szczegółach zamówienia.'));
     const source = select('shipping_source','Domyślny sposób realizacji',
@@ -195,11 +196,13 @@
    }
 
    const suppliers = section(root,'Dostawcy');
+   suppliers.dataset.operation='suppliers';
    for (const supplier of data.suppliers) entry(suppliers,supplier.name,supplier.contact);
    form(suppliers,'Dodaj dostawcę',[input('name','Nazwa',{maxLength:120}),
     input('contact','Kontakt',{required:false,maxLength:200})],values => save('supplier',values),visible);
 
    const inventory = section(root,'Magazyn');
+   inventory.dataset.operation='inventory';
    const supplierChoices = data.suppliers.map(supplier => [supplier.id,supplier.name]);
    for (const item of data.inventory) {
     const row = entry(inventory,item.sku+' · '+item.name+' · stan '+item.available+
@@ -256,7 +259,8 @@
    }
    if (!data.notifications.length) alerts.append(text('Brak powiadomień.'));
    for (const group of root.querySelectorAll('details')) {
-    group.open = opened.has(group.firstChild.textContent) ||
+    group.open = Boolean(group.dataset.operation && group.dataset.operation===root.dataset.focus) ||
+     opened.has(group.firstChild.textContent) ||
      (group === alerts && [...opened].some(title => title.startsWith('Powiadomienia wewnętrzne')));
    }
   }
@@ -287,9 +291,14 @@
   };
   return {
    showOrder,refresh,
+   focus(section) {
+    const root=get('storeOperations');
+    root.dataset.focus=section || '';
+    const target=[...root.children].find(item=>item.dataset.operation===section);
+    if (target) target.open=true;
+   },
    setStores(stores) {
     storeField.replaceChildren(...stores.map(store => new Option(store.name,store.id)));
-    get('operations').hidden = !stores.length;
     refresh();
    },
    clear() {
